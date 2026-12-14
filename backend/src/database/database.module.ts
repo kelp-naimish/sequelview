@@ -76,11 +76,18 @@ export const ZOMATO_DB_POOL = 'ZOMATO_DB_POOL';
             provide: ZOMATO_DB_POOL,
             useFactory: ()=>{
                 return new Pool({
-
+                    connectionString: process.env.ZOMATO_DB_POOL,
+                    host: 'localhost',
+                    port: 5432,
+                    user: 'postgres',
+                    password: 'postgres',
+                    database: 'zomato',
+                    max: 20,
+                    idleTimeoutMillis: 30000
                 });
             }
         }
     ],
-    exports: [APP_DB_POOL,NETFLIX_DB_POOL],
+    exports: [APP_DB_POOL,NETFLIX_DB_POOL,ECOMMERCE_DB_POOL,STUDENT_DB_POOL,ZOMATO_DB_POOL]
 })
 export class DatabaseModule{}

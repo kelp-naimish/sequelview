@@ -1,16 +1,47 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete , Req} from '@nestjs/common';
 import { DashboardService } from './dashboard.service.js';
 import { CreateDashboardDto } from './dto/create-dashboard.dto.js';
 import { UpdateDashboardDto } from './dto/update-dashboard.dto.js';
+import { Request } from '@nestjs/common';
 
-@Controller('dashboard/new')
-export class CreateDashboardController {
+
+interface RequestwithUser extends Request{
+  user : {
+    userId: string
+  }
+}
+
+@Controller('dashboard')
+export class DashboardController {
   constructor(private readonly dashboardService: DashboardService) {}
 
-  @Post()
-  create(@Body('name') dashboardName: string, @Body('datasetName') datasetName: string) : CreateDashboardDto {
+  @Get('/:id')
+  viewDashboard(@Param('id') dashboardId: string){
     
   }
+  
+  @Post('/new')
+  createDashboard(@Req() req: RequestwithUser,@Body('name') dashboardName: string, @Body('datasetName') datasetName: string) : CreateDashboardDto {
+    const userId: string = req.user.userId;
+
+    return this.dashboardService.create(dashboardName, datasetName, userId);
+  }
+
+  @Post('clone')
+  CopyDashboard(@Body('dashboardId')dashboardId: string){
+    return this.dashboardService.clone(dashboardId);
+  }
+
+  @Post('/share')
+  shareDashboard(@Body('dashboardId')dashboardId: string){
+    
+  }
+
+  @Get('/s/:id')
+  publicDashboard(@Param('id') publicId: string){
+
+  }
+
 
   /* @Get()
   findAll() {
@@ -32,3 +63,4 @@ export class CreateDashboardController {
     return this.dashboardService.remove(+id);
   } */
 }
+
