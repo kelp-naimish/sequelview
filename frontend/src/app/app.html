@@ -1,0 +1,17 @@
+<header class="app-header">
+  <a class="brand" routerLink="/">SequelView</a>
+  <div class="header-actions">
+    <button
+      class="icon-button"
+      type="button"
+      (click)="toggleTheme()"
+      [attr.aria-label]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+      [title]="theme.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
+    >
+      <span class="material-symbols-outlined" aria-hidden="true">{{ theme.isDark() ? 'light_mode' : 'dark_mode' }}</span>
+    </button>
+    <button class="avatar" type="button" aria-label="Nadia Vance profile">N</button>
+  </div>
+</header>
+
+<router-outlet></router-outlet>

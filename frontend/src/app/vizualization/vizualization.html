@@ -1,0 +1,212 @@
+<div class="workbench" [class.light-theme]="!theme.isDark()">
+  <section class="builder-toolbar" aria-label="Visualization actions">
+    <div class="breadcrumb">
+      <span class="dashboard-name">Q4 Settlement Overview</span>
+      <span aria-hidden="true">/</span>
+      <h1>{{ chartTitle }}</h1>
+    </div>
+    <div class="toolbar-actions">
+      <button class="button button-secondary" type="button" (click)="newChart()">
+        <span class="material-symbols-outlined" aria-hidden="true">add</span>New
+      </button>
+      <button class="button button-tertiary" type="button" (click)="notify('Changes discarded')">Cancel</button>
+      <button class="button button-secondary" type="button" (click)="notify('Saved to library')">Save to Library</button>
+      <button class="button button-primary" type="button" (click)="notify('Visualization saved')">Save and Return</button>
+    </div>
+  </section>
+
+  <main class="workbench-layout">
+    <aside class="source-pane" [class.collapsed]="sourceCollapsed" aria-label="Dataset">
+      <div class="pane-heading">
+        <div>
+          <h2>Dataset</h2>
+          <span class="dataset-name">settlements · fin_ledger_prod</span>
+        </div>
+        <button
+          class="icon-button small"
+          type="button"
+          (click)="sourceCollapsed = !sourceCollapsed"
+          [attr.aria-label]="sourceCollapsed ? 'Expand dataset panel' : 'Collapse dataset panel'"
+          [title]="sourceCollapsed ? 'Expand dataset panel' : 'Collapse dataset panel'"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{ sourceCollapsed ? 'chevron_right' : 'chevron_left' }}</span>
+        </button>
+      </div>
+
+      @if (!sourceCollapsed) {
+        <div class="source-content">
+          <label class="search-field">
+            <span class="material-symbols-outlined" aria-hidden="true">search</span>
+            <input type="search" placeholder="Search metrics & columns..." aria-label="Search metrics and columns" [(ngModel)]="sourceSearch">
+          </label>
+
+          <section class="field-group">
+            <div class="section-heading"><h3>Metrics</h3><span>{{ filteredMetrics.length }}</span></div>
+            @for (metric of filteredMetrics; track metric) {
+              <button class="field-item metric" type="button" (click)="notify(metric + ' selected')">
+                <span class="metric-mark">fx</span><code>{{ metric }}</code>
+              </button>
+            } @empty {
+              <p class="empty-message">No matching metrics.</p>
+            }
+          </section>
+
+          <section class="field-group">
+            <div class="section-heading"><h3>Columns</h3><span>{{ filteredColumns.length }}</span></div>
+            @for (column of filteredColumns; track column.name) {
+              <button class="field-item column" type="button" (click)="notify(column.name + ' selected')">
+                <span class="column-name"><span class="type-mark" [class.time-mark]="column.type === 'time'">{{ column.icon }}</span>{{ column.name }}</span>
+                <span class="column-type">{{ column.type }}</span>
+              </button>
+            } @empty {
+              <p class="empty-message">No matching columns.</p>
+            }
+          </section>
+        </div>
+      }
+    </aside>
+
+    <section class="inspector-pane" [class.collapsed]="inspectorCollapsed" aria-label="Data and Customize">
+      <div class="inspector-heading">
+        <h2>Query Builder</h2>
+        <button
+          class="icon-button small"
+          type="button"
+          (click)="inspectorCollapsed = !inspectorCollapsed"
+          [attr.aria-label]="inspectorCollapsed ? 'Expand query builder' : 'Collapse query builder'"
+          [title]="inspectorCollapsed ? 'Expand query builder' : 'Collapse query builder'"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">{{ inspectorCollapsed ? 'chevron_right' : 'chevron_left' }}</span>
+        </button>
+      </div>
+
+      @if (!inspectorCollapsed) {
+        <div class="inspector-content">
+          <div class="query-actions">
+            <button class="button button-primary run-button" type="button" (click)="runQuery()">
+              <span class="material-symbols-outlined" aria-hidden="true">play_arrow</span>Run
+            </button>
+            <button class="button button-secondary" type="button" (click)="notify('Visualization saved')">
+              <span class="material-symbols-outlined" aria-hidden="true">save</span>Save
+            </button>
+          </div>
+
+          <div class="inspector-tabs" role="tablist" aria-label="Inspector sections">
+            <button id="data-tab" role="tab" type="button" [attr.aria-selected]="activeInspectorTab === 'data'" (click)="activeInspectorTab = 'data'">Data</button>
+            <button id="customize-tab" role="tab" type="button" [attr.aria-selected]="activeInspectorTab === 'customize'" (click)="activeInspectorTab = 'customize'">Customize</button>
+          </div>
+
+          @if (activeInspectorTab === 'data') {
+            <div class="inspector-section" role="tabpanel" aria-labelledby="data-tab">
+              <div class="control-group">
+                <h3>Chart Type</h3>
+                <div class="chart-types">
+                  @for (type of chartTypes; track type.value) {
+                    <button class="chart-type" [class.active]="chartType === type.value" type="button" (click)="chartType = type.value">
+                      <span class="material-symbols-outlined" aria-hidden="true">{{ type.icon }}</span>{{ type.label }}
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <div class="control-group">
+                <h3>Time</h3>
+                <label class="form-field">
+                  <span>Time Column</span>
+                  <select [(ngModel)]="timeColumn">
+                    <option>settled_at</option><option>created_at</option>
+                  </select>
+                </label>
+                <div class="form-grid">
+                  <label class="form-field">
+                    <span>Time Grain</span>
+                    <select [(ngModel)]="timeGrain">
+                      <option>day</option><option>week</option><option>month</option>
+                    </select>
+                  </label>
+                  <label class="form-field">
+                    <span>Time Range</span>
+                    <select [(ngModel)]="timeRange">
+                      <option>Last 14 days</option><option>Last 30 days</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="control-group query-group">
+                <h3>Query</h3>
+                <div class="form-field">
+                  <span>Metrics</span>
+                  <div class="query-chip"><code>SUM(amount_usd)</code><button type="button" aria-label="Remove sum amount metric" (click)="notify('At least one metric is required')">×</button></div>
+                </div>
+                <div class="form-field">
+                  <span>Group By</span>
+                  <div class="query-chip"><code>rail_type</code><button type="button" aria-label="Remove rail type grouping" (click)="notify('Grouping removed')">×</button></div>
+                </div>
+                <label class="form-field">
+                  <span>Row Limit</span>
+                  <select [(ngModel)]="rowLimit"><option>1000</option><option>5000</option><option>10000</option></select>
+                </label>
+              </div>
+            </div>
+          } @else {
+            <div class="inspector-section customize-section" role="tabpanel" aria-labelledby="customize-tab">
+              <label class="form-field">
+                <span>Chart Title</span>
+                <input type="text" [(ngModel)]="chartTitle">
+              </label>
+              <label class="toggle-field">
+                <span>Show Legend</span><input type="checkbox" [(ngModel)]="showLegend">
+              </label>
+              <label class="toggle-field">
+                <span>Stacked Series</span><input type="checkbox" [(ngModel)]="stacked">
+              </label>
+            </div>
+          }
+          @if (notice) {
+            <p class="notice" role="status">{{ notice }}</p>
+          }
+        </div>
+      }
+    </section>
+
+    <section class="visualization-pane" aria-label="Visualization workspace">
+      <div class="visualization-card">
+        <div class="chart-toolbar">
+          <button class="button button-secondary sql-button" type="button" (click)="notify('SQL query view')">
+            <span class="material-symbols-outlined" aria-hidden="true">code</span>SQL Lab
+          </button>
+        </div>
+        <div class="chart-area">
+          <app-chart
+            [chartType]="chartType"
+            [darkMode]="theme.isDark()"
+            [showLegend]="showLegend"
+            [stacked]="stacked"
+          />
+        </div>
+
+        <section class="results-drawer" aria-label="Query results">
+          <div class="drawer-toolbar">
+            <div class="drawer-tabs">
+              <button class="drawer-toggle" type="button" [attr.aria-expanded]="!drawerCollapsed" (click)="drawerCollapsed = !drawerCollapsed">
+                <span class="material-symbols-outlined" aria-hidden="true">{{ drawerCollapsed ? 'chevron_right' : 'expand_more' }}</span>Data
+              </button>
+              <div class="view-tabs" role="tablist" aria-label="Data drawer views">
+                <button role="tab" type="button" [attr.aria-selected]="!showSamples" [class.active]="!showSamples" (click)="showSamples = false">View Results</button>
+                <button role="tab" type="button" [attr.aria-selected]="showSamples" [class.active]="showSamples" (click)="showSamples = true">View Samples</button>
+              </div>
+            </div>
+            <div class="results-tools">
+              <span class="query-status">{{ queryStatus }}</span>
+              <input type="search" placeholder="Search..." aria-label="Search results" [(ngModel)]="resultsSearch">
+            </div>
+          </div>
+          @if (!drawerCollapsed) {
+            <app-table [rows]="resultRows" [searchTerm]="resultsSearch" [showSamples]="showSamples" />
+          }
+        </section>
+      </div>
+    </section>
+  </main>
+</div>

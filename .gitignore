@@ -1,0 +1,20 @@
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Environment variables (keeps your Postgres credentials safe)
+.env
+.env.local
+.env.*.local
+
+# Dependencies & build outputs
+node_modules/
+dist/
+.angular/
+
+# IDE & Logs
+.vscode/
+.idea/
+*.log
+npm-debug.log*
