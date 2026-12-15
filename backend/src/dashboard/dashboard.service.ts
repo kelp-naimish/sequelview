@@ -2,7 +2,6 @@ import { BadRequestException, Inject,Injectable } from '@nestjs/common';
 import { CreateDashboardDto } from './dto/create-dashboard.dto.js';
 import { UpdateDashboardDto } from './dto/update-dashboard.dto.js';
 import { Pool } from 'pg';
-import { APP_DB_POOL } from '../database/database.module.js';
 import { uuidToSlug } from '../../utils/uuid-slug.util.js';
 import { slugToUuid } from '../../utils/uuid-slug.util.js';
 
@@ -15,7 +14,7 @@ export class DashboardService {
     'zomato': 4
   }
 
-  constructor (@Inject(APP_DB_POOL) private readonly pool: Pool){}
+  constructor (){}
 
   async createDashboard(dashboardName: string, datasetName: string,userID: string){
     const datasetId: number = this.datasetNameToIdMapping[datasetName];
@@ -39,7 +38,7 @@ export class DashboardService {
   }
 
   async publicDashboard(public_id: string){
-    const dashboardId = slugToUuid()
+    const dashboardId = slugToUuid(public_id);
   }
   
 }
