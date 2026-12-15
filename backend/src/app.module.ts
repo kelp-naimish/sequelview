@@ -4,6 +4,7 @@ import { AppService } from './app.service.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import {SequelizeModule} from "@nestjs/sequelize";
 import { QueryEngineModule } from './query-engine/query-engine.module.js';
+import { VizualizationModule } from './vizualization/vizualization.module.js';
 
 @Module({
   imports: [
@@ -58,7 +59,8 @@ import { QueryEngineModule } from './query-engine/query-engine.module.js';
       synchronize: true,
     }),
     DashboardModule,
-    QueryEngineModule],
+    QueryEngineModule,
+    VizualizationModule],
   controllers: [AppController],
   providers: [AppService],
 })
