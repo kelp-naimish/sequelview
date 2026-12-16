@@ -17,29 +17,28 @@ export class DashboardController {
 
   @Get('/:id')
   viewDashboard(@Param('id') dashboardId: string){
-    
+    return this.dashboardService.viewDashboard(dashboardId);
   }
   
   @Post('/new')
-  createDashboard(@Req() req: RequestwithUser,@Body('name') dashboardName: string, @Body('datasetName') datasetName: string) : CreateDashboardDto {
-    const userId: string = req.user.userId;
-
-    return this.dashboardService.create(dashboardName, datasetName, userId);
+  createDashboard(@Body('userId') userId: string,@Body('name') dashboardName: string, @Body('datasetName') datasetName: string) {
+    // const userId: string = req.user.userId;
+    return this.dashboardService.createDashboard({dashboardName: dashboardName, datasetName: datasetName, userId: userId});
   }
 
   @Post('clone')
-  CopyDashboard(@Body('dashboardId')dashboardId: string){
-    return this.dashboardService.clone(dashboardId);
+  cloneDashboard(@Body('dashboardId')dashboardId: string){
+    return this.dashboardService.cloneDashboard({dashboardId: dashboardId});
   }
 
   @Post('/share')
   shareDashboard(@Body('dashboardId')dashboardId: string){
-    
+    return this.dashboardService.shareDashboard(dashboardId);
   }
 
   @Get('/s/:id')
   publicDashboard(@Param('id') publicId: string){
-
+    return this.dashboardService.publicDashboard(publicId);
   }
 
 

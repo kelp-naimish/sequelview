@@ -1,49 +1,43 @@
 import { Column, Model, Table, DataType, ForeignKey } from "sequelize-typescript";
+import { User } from "./user.model.js";
 
-@Table({tableName: 'dashboard'})
+@Table({
+    tableName: 'dashboard',
+    timestamps: true,
+    createdAt: 'created_at',
+    updatedAt: 'updated_at',
+})
 export class Dashboard extends Model<Dashboard> {
     @Column({
         type: DataType.UUID,
         allowNull: false,
+        autoIncrement: true,
         primaryKey: true,
     })
-    dashboardId: string;
+    declare dashboardId: string;
 
     @Column({
         type: DataType.TEXT,
         allowNull: false,
     })
-    dashboardName: string;
+    declare dashboardName: string;
     
     @Column({
         type: DataType.INTEGER,
         allowNull: false,
     })
-    datasetId: number;
+    declare datasetId: number;
 
+    @ForeignKey(() => User) 
     @Column({
         type: DataType.UUID,
         allowNull: false,
-        foreignKey: true
     })
-    userId: string;
+    declare userId: string;
 
     @Column({
         type: DataType.TEXT,
         allowNull: true,
     })
-    publicId: string;
-
-    @Column({
-        type: DataType.DATE,
-        allowNull: false,
-    })
-    created_at: Date;
-
-    @Column({
-        type: DataType.DATE,
-        allowNull: false,
-    })
-    updated_at: Date;
-
+    declare publicId: string;
 }

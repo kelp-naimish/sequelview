@@ -2,10 +2,11 @@ import { Module } from '@nestjs/common';
 import { DashboardService } from './dashboard.service.js';
 import { DashboardController } from './dashboard.controller.js';
 import { SequelizeModule } from '@nestjs/sequelize';
-import { Dashboard } from '../../models/dashboard.model.js';
+import { Dashboard } from '../models/dashboard.model.js';
+import { Vizualization } from '../models/vizualization.model.js';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Dashboard])],
+  imports: [SequelizeModule.forFeature([Dashboard,Vizualization])],
   controllers: [DashboardController],
   providers: [DashboardService],
 })

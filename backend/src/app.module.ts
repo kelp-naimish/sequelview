@@ -3,11 +3,11 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import {SequelizeModule} from "@nestjs/sequelize";
-import { QueryEngineModule } from './query-engine/query-engine.module.js';
 import { VizualizationModule } from './vizualization/vizualization.module.js';
 
 @Module({
   imports: [
+    // 1. Primary app database (stores dashboards & visualizations)
     SequelizeModule.forRoot({
       dialect: 'postgres',
       host: 'localhost',
@@ -18,49 +18,9 @@ import { VizualizationModule } from './vizualization/vizualization.module.js';
       autoLoadModels: true,
       synchronize: true,
     }),
-    SequelizeModule.forRoot({
-      dialect: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'postgres',
-      password: 'postgres',
-      database: 'netflix',
-      autoLoadModels: true,
-      synchronize: true,
-    }),
-    SequelizeModule.forRoot({
-      dialect: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'postgres',
-      password: 'postgres',
-      database: 'ecommerce',
-      autoLoadModels: true,
-      synchronize: true,
-    }),
-    SequelizeModule.forRoot({
-      dialect: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'postgres',
-      password: 'postgres',
-      database: 'student_performance',
-      autoLoadModels: true,
-      synchronize: true,
-    }),
-    SequelizeModule.forRoot({
-      dialect: 'postgres',
-      host: 'localhost',
-      port: 5432,
-      username: 'postgres',
-      password: 'postgres',
-      database: 'zomato',
-      autoLoadModels: true,
-      synchronize: true,
-    }),
     DashboardModule,
-    QueryEngineModule,
-    VizualizationModule],
+    VizualizationModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

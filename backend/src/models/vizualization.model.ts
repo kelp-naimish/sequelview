@@ -1,54 +1,45 @@
 import { allowedNodeEnvironmentFlags } from "process";
 import { Column, Model, Table, DataType, AllowNull, PrimaryKey, ForeignKey } from "sequelize-typescript";
+import { Dashboard } from "./dashboard.model.js";
 
 @Table({tableName: 'vizualization'})
 export class Vizualization extends Model<Vizualization>{
     @Column({
         type: DataType.UUID,
         allowNull: false,
+        autoIncrement: true,
         primaryKey: true
     })
-    vizualizationId: string
+    declare vizualizationId: string;
 
     @Column({
         type: DataType.TEXT,
-        allowedNull: false,
+        allowNull: false,
     })
-    vizualizationName: string
-
-    @Column({
-        type: DataType.TEXT,
-        allowNull: false
-    })
-    chartType: string
+    declare vizualizationName: string;
 
     @Column({
         type: DataType.TEXT,
         allowNull: false
     })
-    query: string
+    declare chartType: string;
+
+    @Column({
+        type: DataType.TEXT,
+        allowNull: false
+    })
+    declare query: string
 
     @Column({
         type: DataType.JSONB,
         allowNull: false
     })
-    chartOption: string
+    declare chartOption: string
 
+    @ForeignKey(()=> Dashboard)
     @Column({
         type: DataType.UUID,
         allowNull: false
     })
-    dashboardId: string
-
-    @Column({
-        type: DataType.DATE,
-        allowNull: false,
-    })
-    created_at: Date;
-
-    @Column({
-        type: DataType.DATE,
-        allowNull: false,
-    })
-    updated_at: Date;
+    declare dashboardId: string
 }
