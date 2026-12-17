@@ -35,6 +35,7 @@ export class AppModule implements OnModuleInit {
       ALTER TABLE IF EXISTS "dashboard"
         ADD COLUMN IF NOT EXISTS "description" TEXT DEFAULT '',
         ADD COLUMN IF NOT EXISTS "isFavorite" BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "userId" UUID;
 
       ALTER TABLE IF EXISTS "vizualization"
         ADD COLUMN IF NOT EXISTS "position" INTEGER NOT NULL DEFAULT 0,

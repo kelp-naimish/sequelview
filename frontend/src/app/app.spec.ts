@@ -9,7 +9,6 @@ import { ChartInspectorComponent } from './components/chart-inspector';
 import { DashboardsHome } from './pages/dashboards-home';
 import { DashboardView } from './pages/dashboard-view';
 import { VisualizationBuilder } from './pages/visualization-builder';
-import { SqlQueryView } from './pages/sql-query-view';
 import { ChartConfig } from './models/sequelview.models';
 import { SqlEngineService } from './services/sql-engine.service';
 import { WorkspaceService } from './services/workspace.service';
@@ -99,7 +98,6 @@ describe('SequelView Live Backend Integration', () => {
         DashboardsHome,
         DashboardView,
         VisualizationBuilder,
-        SqlQueryView,
       ],
       providers: [provideRouter(routes), provideHttpClient(), provideHttpClientTesting()],
     }).compileComponents();
@@ -112,13 +110,16 @@ describe('SequelView Live Backend Integration', () => {
     httpMock.verify();
   });
 
-  it('should preserve original routes (/dashboard/:id and /vizualization)', () => {
+  it('should route SQL editing through the visualization workspace', () => {
     const router = TestBed.inject(Router);
     const paths = router.config.map((r) => r.path);
     expect(paths).toContain('dashboard/:id');
-    expect(paths).toContain('vizualization');
     expect(paths).toContain('dashboard/:dashboardId/vizualization');
     expect(paths).toContain('dashboard/:dashboardId/vizualization/:chartId');
+    expect(paths).not.toContain('sql/:dashboardId/:chartId');
+    expect(paths.indexOf('dashboard/:dashboardId/vizualization')).toBeLessThan(
+      paths.indexOf('dashboard/:id'),
+    );
   });
 
   it('should start with zero mock data and populate strictly from backend API', async () => {
@@ -257,6 +258,47 @@ describe('SequelView Live Backend Integration', () => {
       },
     );
     expect(boxDerived.outliers).toEqual([[0, 100]]);
+  });
+
+  it('should build and render multiple Y metrics in the same chart', () => {
+    const engine = TestBed.inject(SqlEngineService);
+    const sql = engine.buildSqlFromBuilder({
+      chartType: 'column',
+      tableName: 'orders',
+      xColumn: 'region',
+      timeColumn: '',
+      timeGrain: 'day',
+      timeRange: 'All time',
+      metric: 'SUM(revenue)',
+      yColumns: [
+        { agg: 'SUM', column: 'revenue' },
+        { agg: 'AVG', column: 'units' },
+      ],
+      groupBy: '',
+      rowLimit: 1000,
+    });
+
+    expect(sql).toContain('SUM(revenue) AS sum_revenue');
+    expect(sql).toContain('AVG(units) AS avg_units');
+
+    const derived = engine.deriveChartSeriesFromResult(
+      makeChart({ xColumn: 'region', metric: 'SUM(revenue)' }),
+      {
+        ok: true,
+        columns: ['region', 'sum_revenue', 'avg_units'],
+        rows: [
+          { region: 'West', sum_revenue: 125, avg_units: 4 },
+          { region: 'East', sum_revenue: 80, avg_units: 3 },
+        ],
+        rowCount: 2,
+        executionMs: 2,
+      },
+    );
+
+    expect(derived.series).toEqual([
+      { name: 'sum_revenue', data: [125, 80] },
+      { name: 'avg_units', data: [4, 3] },
+    ]);
   });
 
   it('should filter live dashboards in DashboardsHome', async () => {

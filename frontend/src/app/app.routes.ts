@@ -2,7 +2,6 @@ import { Routes } from '@angular/router';
 import { DashboardsHome } from './pages/dashboards-home';
 import { DashboardView } from './pages/dashboard-view';
 import { VisualizationBuilder } from './pages/visualization-builder';
-import { SqlQueryView } from './pages/sql-query-view';
 
 export const routes: Routes = [
   {
@@ -19,16 +18,16 @@ export const routes: Routes = [
     component: DashboardView,
   },
   {
-    path: 'dashboard/:id',
-    component: DashboardView,
+    path: 'dashboard/:dashboardId/vizualization',
+    component: VisualizationBuilder,
   },
   {
     path: 'dashboard/:dashboardId/vizualization/:chartId',
     component: VisualizationBuilder,
   },
   {
-    path: 'sql/:dashboardId/:chartId',
-    component: SqlQueryView,
+    path: 'dashboard/:id',
+    component: DashboardView,
   },
   {
     path: '**',

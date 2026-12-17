@@ -8,7 +8,7 @@ export class User extends Model<User> {
     defaultValue: DataType.UUIDV4,
     primaryKey: true,
   })
-  declare : string;
+  declare userId: string;
 
   @Column({
     type: DataType.TEXT,

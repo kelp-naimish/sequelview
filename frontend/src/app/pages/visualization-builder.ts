@@ -19,7 +19,6 @@ import { SqlEngineService } from '../services/sql-engine.service';
 import { ChartDraftService } from '../services/chart-draft.service';
 import {
   ChartConfig,
-  DatasetColumn,
   SqlCellValue,
   SqlQueryResult,
 } from '../models/sequelview.models';
@@ -100,142 +99,24 @@ import {
 
       <!-- 3-Pane Workbench -->
       <main class="flex-1 flex flex-col lg:flex-row min-h-0">
-        <!-- Pane 1: Dataset Panel -->
-        <aside
-          class="w-full lg:w-64 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg flex flex-col gap-gutter-md"
-        >
-          <div class="flex items-center justify-between gap-gutter-sm">
-            <div class="flex flex-col min-w-0">
-              <h2 class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Dataset</h2>
-              <span class="font-mono text-mono-sm text-light-secondary dark:text-dark-secondary truncate">
-                {{ chart().tableName || 'No table' }} · {{ chart().datasetId || 'No dataset' }}
-              </span>
-            </div>
-            <button
-              type="button"
-              (click)="controlsCollapsed.set(!controlsCollapsed())"
-              [title]="controlsCollapsed() ? 'Expand Data and Customize Panel' : 'Collapse Data and Customize Panel'"
-              [attr.aria-expanded]="!controlsCollapsed()"
-              aria-label="Toggle Data and Customize Panel"
-              class="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-100 cursor-pointer"
-            >
-              <mat-icon class="text-[18px]" aria-hidden="true">
-                {{ controlsCollapsed() ? 'chevron_right' : 'chevron_left' }}
-              </mat-icon>
-            </button>
-          </div>
-
-          <div class="flex flex-col gap-gutter-md">
-            @if ((dataset()?.tables?.length ?? 0) > 1) {
-              <label class="flex flex-col gap-gutter-xs">
-                <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Table</span>
-                <select
-                  [value]="chart().tableName"
-                  (change)="onTableChange($event)"
-                  class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container px-gutter-sm py-gutter-xs text-body-sm font-mono focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-                >
-                  @for (tbl of dataset()?.tables ?? []; track tbl.name) {
-                    <option [value]="tbl.name" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low">
-                      {{ tbl.name }}
-                    </option>
-                  }
-                </select>
-              </label>
-            }
-
-            <label class="relative flex items-center">
-              <mat-icon
-                class="text-[16px] text-light-on-surface-variant dark:text-dark-on-surface-variant absolute left-gutter-sm pointer-events-none"
-                aria-hidden="true"
-              >
-                search
-              </mat-icon>
-              <input
-                type="search"
-                [formControl]="fieldSearchControl"
-                placeholder="Search Metrics & Columns..."
-                aria-label="Search metrics and columns"
-                class="w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest pl-8 pr-gutter-sm py-gutter-xs text-body-sm text-light-on-surface dark:text-dark-on-surface placeholder:text-light-on-surface-variant/60 focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none"
-              />
-            </label>
-
-            <!-- Metrics -->
-            <div class="flex flex-col gap-gutter-xs">
-              <div class="flex items-center justify-between">
-                <span class="text-label-md text-light-on-surface dark:text-dark-on-surface">Metrics</span>
-                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                  {{ filteredMetrics().length }}
-                </span>
-              </div>
-              <ul class="flex flex-col gap-gutter-xs">
-                @for (m of filteredMetrics(); track m) {
-                  <li>
-                    <button
-                      type="button"
-                      (click)="selectMetric(m)"
-                      [class]="
-                        chart().metric === m
-                          ? 'w-full flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-primary/50 dark:border-dark-primary/50 text-body-sm text-left cursor-pointer'
-                          : 'w-full flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-lowest dark:bg-dark-surface-container mui-elevation-1 hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high text-body-sm text-left cursor-pointer'
-                      "
-                    >
-                      <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">fx</span>
-                      <span class="font-mono text-mono-sm truncate">{{ m }}</span>
-                    </button>
-                  </li>
-                }
-              </ul>
-            </div>
-
-            <!-- Columns -->
-            <div class="flex flex-col gap-gutter-xs">
-              <div class="flex items-center justify-between">
-                <span class="text-label-md text-light-on-surface dark:text-dark-on-surface">Columns</span>
-                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">
-                  {{ filteredColumns().length }}
-                </span>
-              </div>
-              <ul class="flex flex-col gap-gutter-xs">
-                @for (col of filteredColumns(); track col.name) {
-                  <li>
-                    <button
-                      type="button"
-                      (click)="selectColumn(col)"
-                      [class]="
-                        chart().groupBy === col.name || chart().xColumn === col.name || chart().timeColumn === col.name
-                          ? 'w-full flex items-center justify-between px-gutter-sm py-gutter-xs rounded bg-light-surface-container dark:bg-dark-surface-container-high border border-light-secondary/50 dark:border-dark-secondary/50 text-body-sm cursor-pointer'
-                          : 'w-full flex items-center justify-between px-gutter-sm py-gutter-xs rounded bg-light-surface-container-lowest dark:bg-dark-surface-container mui-elevation-1 hover:bg-light-surface-container dark:hover:bg-dark-surface-container-high text-body-sm cursor-pointer'
-                      "
-                    >
-                      <span class="inline-flex items-center gap-gutter-xs min-w-0">
-                        @if (col.kind === 'time') {
-                          <mat-icon class="text-[14px] text-light-secondary dark:text-dark-secondary shrink-0" aria-hidden="true">
-                            schedule
-                          </mat-icon>
-                        } @else if (col.kind === 'num') {
-                          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">#</span>
-                        } @else {
-                          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">ABC</span>
-                        }
-                        <span class="truncate">{{ col.name }}</span>
-                      </span>
-                      <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">
-                        {{ col.shortType }}
-                      </span>
-                    </button>
-                  </li>
-                }
-              </ul>
-            </div>
-          </div>
-        </aside>
-
-        <!-- Pane 2: Data & Customize Inspector -->
+        <!-- Chart Inspector -->
         @if (!controlsCollapsed()) {
           <section
-            aria-label="Data and Customize"
+            aria-label="Chart controls"
             class="w-full lg:w-80 shrink-0 bg-light-surface-container-lowest dark:bg-dark-surface-container-low border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant p-gutter-lg overflow-y-auto max-h-[calc(100vh-8rem)]"
           >
+            <div class="flex items-center justify-between mb-gutter-md">
+              <h2 class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">Chart Controls</h2>
+              <button
+                type="button"
+                (click)="controlsCollapsed.set(true)"
+                title="Collapse Chart Controls"
+                aria-label="Collapse Chart Controls"
+                class="inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-100 cursor-pointer"
+              >
+                <mat-icon class="text-[18px]" aria-hidden="true">chevron_left</mat-icon>
+              </button>
+            </div>
             <app-chart-inspector
               [chart]="chart()"
               [columns]="currentTable()?.columns ?? []"
@@ -246,41 +127,105 @@ import {
               (saveClicked)="saveAndReturn()"
             />
           </section>
+        } @else {
+          <button
+            type="button"
+            (click)="controlsCollapsed.set(false)"
+            title="Expand Chart Controls"
+            aria-label="Expand Chart Controls"
+            class="inline-flex items-center justify-center w-8 h-8 m-gutter-sm rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors duration-100 cursor-pointer"
+          >
+            <mat-icon class="text-[18px]" aria-hidden="true">chevron_right</mat-icon>
+          </button>
         }
 
         <!-- Pane 3: Chart Canvas + Collapsible Bottom Data Drawer -->
         <section aria-label="Visualization workspace" class="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
           <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-low rounded mui-elevation-2 flex flex-col overflow-hidden">
-            <!-- Live Chart Viewport -->
-            <div class="flex flex-col">
-              <div class="flex items-center justify-between px-gutter-lg pt-gutter-md">
-                <div class="flex flex-col">
-                  <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
-                    {{ chart().title }}
-                  </span>
-                  <span class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                    {{ chart().subtitle }}
-                  </span>
-                </div>
-                <a
-                  [routerLink]="
-                    dashboardId()
-                      ? (chartId() ? ['/sql', dashboardId(), chartId()] : ['/sql', dashboardId()])
-                      : ['/']
-                  "
-                  title="Run in SQL Lab / View Query"
-                  aria-label="View SQL Query"
-                  class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded border border-light-primary/40 dark:border-dark-primary/40 bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-primary dark:text-dark-primary hover:bg-light-surface-container-low transition-colors duration-100 whitespace-nowrap"
+            <div class="px-gutter-lg py-gutter-sm bg-light-surface-container-low dark:bg-dark-surface-container border-b border-light-outline-variant dark:border-dark-outline-variant">
+              <div role="tablist" aria-label="Visualization workspace views" class="inline-flex gap-gutter-md">
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="workspaceTab() === 'chart'"
+                  (click)="workspaceTab.set('chart')"
+                  [class]="workspaceTab() === 'chart'
+                    ? 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary cursor-pointer'
+                    : 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface cursor-pointer'"
+                >
+                  <mat-icon class="text-[16px]" aria-hidden="true">bar_chart</mat-icon>
+                  <span class="text-label-md uppercase tracking-wider">Chart</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="workspaceTab() === 'sql'"
+                  (click)="workspaceTab.set('sql')"
+                  [class]="workspaceTab() === 'sql'
+                    ? 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs border-b-2 border-light-primary dark:border-dark-primary text-light-primary dark:text-dark-primary cursor-pointer'
+                    : 'inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs border-b-2 border-transparent text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface cursor-pointer'"
                 >
                   <mat-icon class="text-[16px]" aria-hidden="true">code</mat-icon>
-                  <span class="text-label-sm uppercase tracking-wider">SQL Lab</span>
-                </a>
-              </div>
-
-              <div class="px-gutter-lg pb-gutter-lg pt-gutter-sm">
-                <app-chart-canvas [config]="chart()" [ariaLabel]="chart().title" />
+                  <span class="text-label-md uppercase tracking-wider">SQL Query</span>
+                </button>
               </div>
             </div>
+
+            @if (workspaceTab() === 'chart') {
+              <div role="tabpanel" class="flex flex-col">
+                <div class="flex items-center justify-between px-gutter-lg pt-gutter-md">
+                  <div class="flex flex-col">
+                    <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface">
+                      {{ chart().title }}
+                    </span>
+                    <span class="text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                      {{ chart().subtitle }}
+                    </span>
+                  </div>
+                  @if (queryResult().ok) {
+                    <span class="font-mono text-mono-sm text-success bg-success-container px-gutter-sm py-gutter-xs rounded-full tabular-nums">
+                      200 OK · {{ queryResult().executionMs }}ms · {{ queryResult().rowCount }} rows
+                    </span>
+                  } @else if (queryResult().error) {
+                    <span class="font-mono text-mono-sm text-light-on-error-container bg-light-error-container px-gutter-sm py-gutter-xs rounded-full">
+                      SQL Error
+                    </span>
+                  }
+                </div>
+
+                <div class="px-gutter-lg pb-gutter-lg pt-gutter-sm">
+                  <app-chart-canvas [config]="chart()" [ariaLabel]="chart().title" />
+                </div>
+              </div>
+            } @else {
+              <div role="tabpanel" class="p-gutter-lg flex flex-col gap-gutter-md">
+                <div class="flex items-center justify-between gap-gutter-md">
+                  <label for="visualization-sql" class="text-label-md text-light-on-surface dark:text-dark-on-surface">
+                    SQL Query
+                  </label>
+                  <button
+                    type="button"
+                    (click)="runQuery()"
+                    class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary mui-elevation-2 hover:bg-light-primary-container whitespace-nowrap cursor-pointer"
+                  >
+                    <mat-icon class="text-[16px]" aria-hidden="true">play_arrow</mat-icon>
+                    <span class="text-label-md uppercase tracking-wider">Run Query</span>
+                  </button>
+                </div>
+                <textarea
+                  id="visualization-sql"
+                  [formControl]="sqlControl"
+                  aria-label="SQL Query Editor"
+                  rows="10"
+                  class="w-full p-gutter-md rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-lowest font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface focus:border-light-primary focus:ring-1 focus:ring-light-primary focus:outline-none resize-y"
+                ></textarea>
+                @if (!queryResult().ok && queryResult().error) {
+                  <div class="p-gutter-md rounded bg-light-error-container text-light-on-error-container text-body-sm font-mono">
+                    {{ queryResult().error }}
+                  </div>
+                }
+              </div>
+            }
 
             <!-- Bottom Collapsible Data Drawer -->
             <div class="border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col">
@@ -408,13 +353,13 @@ export class VisualizationBuilder {
   readonly controlsCollapsed = signal<boolean>(false);
   readonly drawerExpanded = signal<boolean>(true);
   readonly drawerTab = signal<'results' | 'samples'>('results');
+  readonly workspaceTab = signal<'chart' | 'sql'>('chart');
   readonly savedFeedback = signal<boolean>(false);
   readonly saving = signal<boolean>(false);
 
-  readonly fieldSearchControl = new FormControl<string>('', { nonNullable: true });
-  readonly fieldSearch = signal<string>('');
   readonly tableSearchControl = new FormControl<string>('', { nonNullable: true });
   readonly tableSearch = signal<string>('');
+  readonly sqlControl = new FormControl<string>('', { nonNullable: true });
 
   readonly queryResult = signal<SqlQueryResult>({
     ok: false,
@@ -437,18 +382,6 @@ export class VisualizationBuilder {
     const ds = this.dataset();
     if (!ds) return undefined;
     return ds.tables.find((t) => t.name === this.chart().tableName) ?? ds.tables[0];
-  });
-
-  readonly filteredMetrics = computed(() => {
-    const q = this.fieldSearch().trim().toLowerCase();
-    const list = this.dataset()?.metrics ?? [];
-    return q ? list.filter((m) => m.toLowerCase().includes(q)) : list;
-  });
-
-  readonly filteredColumns = computed(() => {
-    const q = this.fieldSearch().trim().toLowerCase();
-    const cols = this.currentTable()?.columns ?? [];
-    return q ? cols.filter((c) => c.name.toLowerCase().includes(q)) : cols;
   });
 
   readonly activeTableResult = computed(() =>
@@ -476,7 +409,6 @@ export class VisualizationBuilder {
       void this.initForRoute(dId, cId);
     });
 
-    this.fieldSearchControl.valueChanges.subscribe((v) => this.fieldSearch.set(v));
     this.tableSearchControl.valueChanges.subscribe((v) => this.tableSearch.set(v));
   }
 
@@ -518,6 +450,7 @@ export class VisualizationBuilder {
     }
 
     this.chart.set(loaded);
+    this.sqlControl.setValue(loaded.sqlQuery, { emitEvent: false });
     if (loaded.sqlQuery) {
       await this.executeCurrentChartQuery(loaded);
     }
@@ -554,60 +487,9 @@ export class VisualizationBuilder {
     }
   }
 
-  onTableChange(event: Event): void {
-    const tableName = (event.target as HTMLSelectElement).value;
-    const tbl = this.dataset()?.tables.find((t) => t.name === tableName);
-    const timeColumn = tbl?.columns.find((c) => c.kind === 'time')?.name ?? '';
-    const groupBy = tbl?.columns.find((c) => c.kind === 'str')?.name ?? '';
-    const firstNum = tbl?.columns.find((c) => c.kind === 'num')?.name;
-    const metric = firstNum ? `SUM(${firstNum})` : 'COUNT(*)';
-    const updated = this.patchChart({
-      tableName,
-      timeColumn,
-      xColumn: timeColumn || groupBy,
-      groupBy,
-      metric,
-      yColumns: [this.sqlEngine.parseMetricToSpec(metric)],
-    });
-    this.rebuildSqlAndRun(updated);
-  }
-
-  selectMetric(metric: string): void {
-    const yAxisFormat = metric.includes('latency')
-      ? 'hours'
-      : metric.includes('COUNT')
-        ? 'count'
-        : 'currency_k';
-    const updated = this.patchChart({
-      metric,
-      yColumns: [this.sqlEngine.parseMetricToSpec(metric)],
-      yAxisFormat,
-    });
-    this.rebuildSqlAndRun(updated);
-  }
-
-  selectColumn(col: DatasetColumn): void {
-    if (col.kind === 'time') {
-      const updated = this.patchChart({ timeColumn: col.name, xColumn: col.name });
-      this.rebuildSqlAndRun(updated);
-      return;
-    }
-    if (col.kind === 'str' || col.kind === 'uuid') {
-      const updated = this.patchChart({ groupBy: col.name });
-      this.rebuildSqlAndRun(updated);
-      return;
-    }
-    if (col.kind === 'num') {
-      const updated = this.patchChart({
-        metric: `SUM(${col.name})`,
-        yColumns: [{ agg: 'SUM', column: col.name }],
-      });
-      this.rebuildSqlAndRun(updated);
-    }
-  }
-
   runQuery(): void {
-    void this.executeCurrentChartQuery(this.chart());
+    const updated = this.patchChart({ sqlQuery: this.sqlControl.getRawValue() });
+    void this.executeCurrentChartQuery(updated);
   }
 
   resetToNewChart(): void {
@@ -692,6 +574,7 @@ export class VisualizationBuilder {
       sqlQuery,
       subtitle: `${base.timeRange} · ${base.groupBy ? 'Split by ' + base.groupBy : 'Total'} · ${base.metric}`,
     });
+    this.sqlControl.setValue(sqlQuery, { emitEvent: false });
     void this.executeCurrentChartQuery(updated);
   }
 

@@ -82,4 +82,45 @@ describe('DashboardService', () => {
     expect(shared.publicId).toHaveLength(22);
     expect(update).toHaveBeenCalled();
   });
+
+  it('should clone a dashboard and preserve its owner without copying its public link', async () => {
+    const sourceId = '11111111-1111-4111-8111-111111111111';
+    const cloneId = '33333333-3333-4333-8333-333333333333';
+    const source = {
+      dashboardId: sourceId,
+      dashboardName: 'Analytics',
+      datasetId: 1,
+      description: 'Source dashboard',
+      isFavorite: true,
+      userId: '22222222-2222-4222-8222-222222222222',
+      publicId: 'source-public-id',
+    };
+    const clone = {
+      dashboardId: cloneId,
+      dashboardName: 'Analytics (Copy)',
+      datasetId: 1,
+      description: 'Source dashboard',
+      isFavorite: false,
+      userId: source.userId,
+      publicId: null,
+      vizualizations: [],
+    };
+
+    mockDashboardModel.findOne
+      .mockResolvedValueOnce(source)
+      .mockResolvedValueOnce(clone);
+    mockDashboardModel.create.mockResolvedValue(clone);
+    mockVizModel.findAll.mockResolvedValue([]);
+
+    const result = await service.cloneDashboard({ dashboardId: sourceId });
+
+    expect(mockDashboardModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dashboardName: 'Analytics (Copy)',
+        userId: source.userId,
+        publicId: null,
+      }),
+    );
+    expect(result.dashboardId).toBe(cloneId);
+  });
 });

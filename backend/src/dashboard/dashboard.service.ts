@@ -124,6 +124,8 @@ export class DashboardService {
       datasetId: dashboardToClone.datasetId,
       description: dashboardToClone.description,
       isFavorite: false,
+      userId: dashboardToClone.userId,
+      publicId: null,
     } as any);
 
     for (let i = 0; i < vizualizationsToClone.length; i++) {

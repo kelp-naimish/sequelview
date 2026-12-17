@@ -48,7 +48,7 @@ export class Dashboard extends Model<Dashboard> {
     type: DataType.UUID,
     allowNull: true,
   })
-  declare : string | null;
+  declare userId: string | null;
 
   @Column({
     type: DataType.TEXT,
