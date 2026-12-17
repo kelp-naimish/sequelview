@@ -252,6 +252,33 @@ mat-icon.mat-icon {
   font-variant-numeric: tabular-nums;
 }
 
+@layer components {
+  .sv-input {
+    @apply w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container px-gutter-sm py-gutter-xs focus:border-light-primary focus:outline-none;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .sv-input-card {
+    @apply w-full rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest px-gutter-sm py-gutter-xs focus:border-light-primary focus:outline-none;
+    font-size: 12px;
+    line-height: 16px;
+  }
+
+  .sv-btn-primary {
+    @apply inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary hover:bg-light-primary-container disabled:opacity-50 transition-colors duration-100 whitespace-nowrap cursor-pointer;
+    box-shadow: 0 3px 1px -2px rgba(11, 28, 48, 0.10), 0 2px 2px 0 rgba(11, 28, 48, 0.07), 0 1px 5px 0 rgba(11, 28, 48, 0.06);
+  }
+
+  .sv-btn-secondary {
+    @apply inline-flex items-center justify-center gap-gutter-xs px-gutter-lg py-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container text-light-primary dark:text-dark-primary border border-light-primary/40 dark:border-dark-primary/40 hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-high disabled:opacity-50 transition-colors duration-100 whitespace-nowrap cursor-pointer;
+  }
+
+  .sv-icon-btn {
+    @apply inline-flex items-center justify-center w-8 h-8 rounded-full text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container disabled:opacity-30 transition-colors duration-100 cursor-pointer;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
 
   *,

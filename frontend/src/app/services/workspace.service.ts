@@ -6,7 +6,6 @@ import {
   ChartSeries,
   ChartType,
   DashboardItem,
-  ProgressItem,
   TimeGrain,
   TimeRange,
 } from '../models/sequelview.models';
@@ -23,7 +22,6 @@ export class WorkspaceService {
   private readonly api = inject(ApiService);
   private readonly sqlEngine = inject(SqlEngineService);
 
-  readonly backendStatus = signal<'connecting' | 'connected' | 'error'>('connecting');
   readonly loading = signal<boolean>(false);
   readonly error = signal<string | null>(null);
   readonly dashboards = signal<DashboardItem[]>([]);
@@ -46,16 +44,12 @@ export class WorkspaceService {
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
       void this.syncWithBackend();
-    } else {
-      this.backendStatus.set('connecting');
     }
   }
 
   async syncWithBackend(): Promise<void> {
-    this.backendStatus.set('connecting');
     this.loading.set(true);
     this.error.set(null);
-
     try {
       const { datasets, dashboards } = await firstValueFrom(
         forkJoin({
@@ -64,11 +58,9 @@ export class WorkspaceService {
         }),
       );
       this.sqlEngine.setBackendDatasets(datasets);
-      this.backendStatus.set('connected');
-      this.dashboards.set(dashboards.map((d) => this.mapBackendDashboard(d)));
+      this.dashboards.set(dashboards.map((d) => this.mapDashboard(d)));
     } catch (err) {
       this.sqlEngine.markOffline();
-      this.backendStatus.set('error');
       this.error.set(
         err instanceof Error
           ? `Failed to connect to backend: ${err.message}`
@@ -86,16 +78,12 @@ export class WorkspaceService {
   async ensureDashboardLoaded(id: string): Promise<DashboardItem | null> {
     if (!id) return null;
     try {
-      const dto = await firstValueFrom(this.api.getDashboard(id));
-      const mapped = this.mapBackendDashboard(dto);
+      const mapped = this.mapDashboard(await firstValueFrom(this.api.getDashboard(id)));
       this.upsertLocalDashboard(mapped);
-      this.backendStatus.set('connected');
       this.error.set(null);
       return mapped;
     } catch (err) {
-      this.error.set(
-        err instanceof Error ? err.message : 'Could not load dashboard from backend.',
-      );
+      this.error.set(err instanceof Error ? err.message : 'Could not load dashboard from backend.');
       return this.getDashboard(id);
     }
   }
@@ -103,16 +91,12 @@ export class WorkspaceService {
   async loadPublicDashboardAsync(publicId: string): Promise<DashboardItem | null> {
     if (!publicId) return null;
     try {
-      const dto = await firstValueFrom(this.api.getPublicDashboard(publicId));
-      const mapped = this.mapBackendDashboard(dto);
+      const mapped = this.mapDashboard(await firstValueFrom(this.api.getPublicDashboard(publicId)));
       this.upsertLocalDashboard(mapped);
-      this.backendStatus.set('connected');
       this.error.set(null);
       return mapped;
     } catch (err) {
-      this.error.set(
-        err instanceof Error ? err.message : 'Shared dashboard could not be loaded.',
-      );
+      this.error.set(err instanceof Error ? err.message : 'Shared dashboard could not be loaded.');
       return null;
     }
   }
@@ -126,7 +110,7 @@ export class WorkspaceService {
         datasetId: ds?.numericId,
       }),
     );
-    const mapped = this.mapBackendDashboard(createdDto);
+    const mapped = this.mapDashboard(createdDto);
     this.dashboards.update((list) => [mapped, ...list]);
     return mapped;
   }
@@ -134,26 +118,19 @@ export class WorkspaceService {
   async toggleFavorite(dashboardId: string): Promise<void> {
     const current = this.getDashboard(dashboardId);
     if (!current) return;
-    const nextFav = !current.isFavorite;
-    this.dashboards.update((list) =>
-      list.map((d) => (d.id === dashboardId ? { ...d, isFavorite: nextFav } : d)),
-    );
-    await firstValueFrom(
-      this.api.updateDashboard(dashboardId, { isFavorite: nextFav }),
-    );
+    const isFavorite = !current.isFavorite;
+    this.patchDashboard(dashboardId, () => ({ isFavorite }));
+    await firstValueFrom(this.api.updateDashboard(dashboardId, { isFavorite }));
   }
 
   async shareDashboardAsync(dashboardId: string): Promise<string> {
     const res = await firstValueFrom(this.api.shareDashboard(dashboardId));
-    this.dashboards.update((list) =>
-      list.map((d) => (d.id === dashboardId ? { ...d, shareToken: res.publicId } : d)),
-    );
+    this.patchDashboard(dashboardId, () => ({ shareToken: res.publicId }));
     return res.publicId;
   }
 
   async cloneDashboardAsync(dashboardId: string): Promise<DashboardItem> {
-    const clonedDto = await firstValueFrom(this.api.cloneDashboard(dashboardId));
-    const mapped = this.mapBackendDashboard(clonedDto);
+    const mapped = this.mapDashboard(await firstValueFrom(this.api.cloneDashboard(dashboardId)));
     this.dashboards.update((list) => [mapped, ...list]);
     return mapped;
   }
@@ -163,44 +140,37 @@ export class WorkspaceService {
     this.dashboards.update((list) => list.filter((d) => d.id !== dashboardId));
   }
 
-  async saveChartToDashboardAsync(
-    dashboardId: string,
-    chart: ChartConfig,
-  ): Promise<ChartConfig> {
+  async saveChartToDashboardAsync(dashboardId: string, chart: ChartConfig): Promise<ChartConfig> {
     const payload = this.toBackendVizPayload(chart);
     const dto = chart.persisted
       ? await firstValueFrom(this.api.updateVizualization(dashboardId, chart.id, payload))
       : await firstValueFrom(this.api.createVizualization(dashboardId, payload));
 
-    const savedChart = this.mapBackendVizualization(dto, chart.datasetId);
-    this.saveChartLocally(dashboardId, savedChart);
-    return savedChart;
+    const saved = this.mapVizualization(dto, chart.datasetId);
+    this.patchDashboard(dashboardId, (d) => {
+      const idx = d.charts.findIndex((c) => c.id === saved.id);
+      const charts = idx >= 0 ? d.charts.map((c, i) => (i === idx ? saved : c)) : [...d.charts, saved];
+      return { updatedAt: 'Updated just now', charts };
+    });
+    return saved;
   }
 
   async addChartToDashboard(dashboardId: string, template: ChartConfig): Promise<void> {
-    const targetDashboard = this.getDashboard(dashboardId);
-    const copy: ChartConfig = {
+    const target = this.getDashboard(dashboardId);
+    await this.saveChartToDashboardAsync(dashboardId, {
       ...template,
       id: `chart-${Date.now()}`,
       persisted: false,
-      datasetId: targetDashboard?.datasetId || template.datasetId,
-    };
-    await this.saveChartToDashboardAsync(dashboardId, copy);
+      datasetId: target?.datasetId || template.datasetId,
+    });
   }
 
   async removeChartFromDashboard(dashboardId: string, chartId: string): Promise<void> {
     const existing = this.getDashboard(dashboardId)?.charts.find((c) => c.id === chartId);
-    this.dashboards.update((list) =>
-      list.map((d) => {
-        if (d.id !== dashboardId) return d;
-        return {
-          ...d,
-          updatedAt: 'Updated just now',
-          charts: d.charts.filter((c) => c.id !== chartId),
-        };
-      }),
-    );
-
+    this.patchDashboard(dashboardId, (d) => ({
+      updatedAt: 'Updated just now',
+      charts: d.charts.filter((c) => c.id !== chartId),
+    }));
     if (existing?.persisted) {
       await firstValueFrom(this.api.deleteVizualization(dashboardId, chartId));
     }
@@ -208,46 +178,30 @@ export class WorkspaceService {
 
   async moveChart(dashboardId: string, chartId: string, direction: -1 | 1): Promise<void> {
     let newOrder: string[] = [];
-    this.dashboards.update((list) =>
-      list.map((d) => {
-        if (d.id !== dashboardId) return d;
-        const idx = d.charts.findIndex((c) => c.id === chartId);
-        if (idx < 0) return d;
-        const targetIdx = idx + direction;
-        if (targetIdx < 0 || targetIdx >= d.charts.length) return d;
-        const nextCharts = [...d.charts];
-        const [item] = nextCharts.splice(idx, 1);
-        nextCharts.splice(targetIdx, 0, item);
-        newOrder = nextCharts.map((c) => c.id);
-        return { ...d, charts: nextCharts };
-      }),
-    );
-
+    this.patchDashboard(dashboardId, (d) => {
+      const idx = d.charts.findIndex((c) => c.id === chartId);
+      const targetIdx = idx + direction;
+      if (idx < 0 || targetIdx < 0 || targetIdx >= d.charts.length) return {};
+      const charts = [...d.charts];
+      const [item] = charts.splice(idx, 1);
+      charts.splice(targetIdx, 0, item);
+      newOrder = charts.map((c) => c.id);
+      return { charts };
+    });
     if (newOrder.length > 0) {
       await firstValueFrom(this.api.updateDashboard(dashboardId, { chartOrder: newOrder }));
     }
   }
 
-  async resizeChart(
-    dashboardId: string,
-    chartId: string,
-    colSpan: 4 | 6 | 8 | 12,
-  ): Promise<void> {
+  async resizeChart(dashboardId: string, chartId: string, colSpan: 4 | 6 | 8 | 12): Promise<void> {
     let updatedChart: ChartConfig | undefined;
-    this.dashboards.update((list) =>
-      list.map((d) => {
-        if (d.id !== dashboardId) return d;
-        return {
-          ...d,
-          charts: d.charts.map((c) => {
-            if (c.id !== chartId) return c;
-            updatedChart = { ...c, colSpan };
-            return updatedChart;
-          }),
-        };
+    this.patchDashboard(dashboardId, (d) => ({
+      charts: d.charts.map((c) => {
+        if (c.id !== chartId) return c;
+        updatedChart = { ...c, colSpan };
+        return updatedChart;
       }),
-    );
-
+    }));
     if (updatedChart?.persisted) {
       await firstValueFrom(
         this.api.updateVizualization(dashboardId, chartId, {
@@ -260,61 +214,17 @@ export class WorkspaceService {
   saveChartToLibrary(chart: ChartConfig): void {
     this.extraLibraryCharts.update((lib) => {
       const idx = lib.findIndex((c) => c.id === chart.id);
-      if (idx >= 0) {
-        return lib.map((c, i) => (i === idx ? chart : c));
-      }
-      return [chart, ...lib];
+      return idx >= 0 ? lib.map((c, i) => (i === idx ? chart : c)) : [chart, ...lib];
     });
   }
 
-  async markDashboardRefreshedAsync(dashboardId: string): Promise<void> {
-    const refreshed = await this.ensureDashboardLoaded(dashboardId);
-    if (!refreshed) return;
-
-    const updatedCharts = await Promise.all(
-      refreshed.charts.map(async (chart) => {
-        if (chart.chartType === 'progress' || !chart.sqlQuery) return chart;
-        const derived = await this.sqlEngine.deriveChartSeriesFromConfigAsync(chart);
-        return {
-          ...chart,
-          categories: derived.categories,
-          yCategories: derived.yCategories,
-          rawValues: derived.rawValues,
-          outliers: derived.outliers,
-          series: derived.series,
-        };
-      }),
-    );
-
-    this.upsertLocalDashboard({
-      ...refreshed,
-      updatedAt: 'Updated just now',
-      charts: updatedCharts,
-    });
-  }
-
-  private saveChartLocally(dashboardId: string, chart: ChartConfig): void {
+  private patchDashboard(id: string, patchFn: (d: DashboardItem) => Partial<DashboardItem>): void {
     this.dashboards.update((list) =>
-      list.map((d) => {
-        if (d.id !== dashboardId) return d;
-        const existingIdx = d.charts.findIndex((c) => c.id === chart.id);
-        const nextCharts =
-          existingIdx >= 0
-            ? d.charts.map((c, idx) => (idx === existingIdx ? chart : c))
-            : [...d.charts, chart];
-        return {
-          ...d,
-          updatedAt: 'Updated just now',
-          charts: nextCharts,
-        };
-      }),
+      list.map((d) => (d.id === id ? { ...d, ...patchFn(d) } : d)),
     );
   }
 
-  private mapBackendDashboard(dto: BackendDashboardDto): DashboardItem {
-    const charts = (dto.vizualizations ?? []).map((v) =>
-      this.mapBackendVizualization(v, dto.datasetKey),
-    );
+  private mapDashboard(dto: BackendDashboardDto): DashboardItem {
     return {
       id: dto.dashboardId,
       title: dto.dashboardName,
@@ -324,14 +234,11 @@ export class WorkspaceService {
       updatedAt: this.formatUpdatedAt(dto.updatedAt),
       isFavorite: Boolean(dto.isFavorite),
       shareToken: dto.publicId || '',
-      charts,
+      charts: (dto.vizualizations ?? []).map((v) => this.mapVizualization(v, dto.datasetKey)),
     };
   }
 
-  private mapBackendVizualization(
-    v: BackendVizualizationDto,
-    datasetKey: string,
-  ): ChartConfig {
+  private mapVizualization(v: BackendVizualizationDto, datasetKey: string): ChartConfig {
     const opt = (v.chartOption ?? {}) as Partial<ChartConfig>;
     const rawSpan = Number(opt.colSpan);
     const colSpan: 4 | 6 | 8 | 12 =
@@ -342,7 +249,7 @@ export class WorkspaceService {
       id: v.vizualizationId,
       persisted: true,
       title: v.vizualizationName,
-      subtitle: typeof opt.subtitle === 'string' ? opt.subtitle : `${datasetKey}`,
+      subtitle: typeof opt.subtitle === 'string' ? opt.subtitle : datasetKey,
       chartType: (v.chartType as ChartType) || 'column',
       colSpan,
       datasetId: typeof opt.datasetId === 'string' ? opt.datasetId : datasetKey,
@@ -352,24 +259,17 @@ export class WorkspaceService {
       timeRange: (opt.timeRange as TimeRange) || 'Last 14 days',
       metric: typeof opt.metric === 'string' ? opt.metric : 'COUNT(*)',
       groupBy: typeof opt.groupBy === 'string' ? opt.groupBy : '',
-      rowLimit: typeof opt.rowLimit === 'number' ? opt.rowLimit : 1000,
       showLegend: typeof opt.showLegend === 'boolean' ? opt.showLegend : true,
       stacked: typeof opt.stacked === 'boolean' ? opt.stacked : false,
       sqlQuery: v.query || '',
-      footerLeft: typeof opt.footerLeft === 'string' ? opt.footerLeft : undefined,
-      footerRight: typeof opt.footerRight === 'string' ? opt.footerRight : undefined,
       yAxisFormat: opt.yAxisFormat ?? 'count',
-      progressItems: Array.isArray(opt.progressItems)
-        ? (opt.progressItems as ProgressItem[])
-        : undefined,
       categories: Array.isArray(opt.categories) ? (opt.categories as string[]) : [],
       series: Array.isArray(opt.series) ? (opt.series as ChartSeries[]) : [],
     };
   }
 
   private toBackendVizPayload(chart: ChartConfig) {
-    const { id: _id, persisted: _persisted, title, chartType, sqlQuery, ...chartOption } =
-      chart;
+    const { id: _id, persisted: _persisted, title, chartType, sqlQuery, ...chartOption } = chart;
     return {
       vizualizationName: title,
       chartType,
@@ -379,21 +279,18 @@ export class WorkspaceService {
   }
 
   private upsertLocalDashboard(item: DashboardItem): void {
-    this.dashboards.update((list) => {
-      const idx = list.findIndex((d) => d.id === item.id);
-      if (idx >= 0) {
-        return list.map((d, i) => (i === idx ? item : d));
-      }
-      return [item, ...list];
-    });
+    this.dashboards.update((list) =>
+      list.some((d) => d.id === item.id)
+        ? list.map((d) => (d.id === item.id ? item : d))
+        : [item, ...list],
+    );
   }
 
   private formatUpdatedAt(raw: string): string {
     if (!raw) return 'Updated just now';
     const d = new Date(raw);
     if (Number.isNaN(d.getTime())) return raw;
-    const diffMs = Date.now() - d.getTime();
-    const diffMin = Math.floor(diffMs / 60000);
+    const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
     if (diffMin < 1) return 'Updated just now';
     if (diffMin < 60) return `Updated ${diffMin}m ago`;
     const diffHrs = Math.floor(diffMin / 60);

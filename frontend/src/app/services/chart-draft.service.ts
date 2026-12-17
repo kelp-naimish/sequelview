@@ -14,48 +14,36 @@ export class ChartDraftService {
   loadForRoute(dashboardId: string, chartId: string | null): ChartConfig {
     const key = `${dashboardId || 'default'}::${chartId ?? 'new'}`;
     const current = this.draft();
-    if (this.activeKey() === key && current) {
-      return current;
-    }
+    if (this.activeKey() === key && current) return current;
 
     const dashboard = this.workspace.getDashboard(dashboardId);
-    const datasetId = dashboard?.datasetId ?? '';
-    const dataset = this.sqlEngine.getDataset(datasetId);
-
-    if (chartId && dashboard) {
-      const existing = dashboard.charts.find((c) => c.id === chartId);
-      if (existing) {
-        const clone: ChartConfig = {
-          ...existing,
-          chartType: existing.chartType === 'progress' ? 'column' : existing.chartType,
-          xColumn: existing.xColumn ?? existing.timeColumn,
-          yColumns: existing.yColumns
-            ? existing.yColumns.map((y) => ({ ...y }))
-            : [this.sqlEngine.parseMetricToSpec(existing.metric)],
-          categories: existing.categories ? [...existing.categories] : undefined,
-          yCategories: existing.yCategories ? [...existing.yCategories] : undefined,
-          rawValues: existing.rawValues ? [...existing.rawValues] : undefined,
-          outliers: existing.outliers
-            ? existing.outliers.map((o) => [...o] as [number, number])
-            : undefined,
-          series: existing.series
-            ? existing.series.map((s) => ({ ...s, data: [...s.data] }))
-            : undefined,
-        };
-        this.activeKey.set(key);
-        this.draft.set(clone);
-        return clone;
-      }
+    const existing = chartId ? dashboard?.charts.find((c) => c.id === chartId) : undefined;
+    if (existing) {
+      const clone: ChartConfig = {
+        ...existing,
+        xColumn: existing.xColumn ?? existing.timeColumn,
+        yColumns: existing.yColumns
+          ? existing.yColumns.map((y) => ({ ...y }))
+          : [this.sqlEngine.parseMetricToSpec(existing.metric)],
+        categories: existing.categories ? [...existing.categories] : undefined,
+        yCategories: existing.yCategories ? [...existing.yCategories] : undefined,
+        rawValues: existing.rawValues ? [...existing.rawValues] : undefined,
+        outliers: existing.outliers?.map((o) => [...o] as [number, number]),
+        series: existing.series?.map((s) => ({ ...s, data: [...s.data] })),
+      };
+      this.activeKey.set(key);
+      this.draft.set(clone);
+      return clone;
     }
 
+    const datasetId = dashboard?.datasetId ?? '';
+    const dataset = this.sqlEngine.getDataset(datasetId);
     const table = dataset?.tables[0];
-    const defaultTimeCol =
-      table?.columns.find((c) => c.kind === 'time')?.name ?? '';
-    const defaultGroupCol =
-      table?.columns.find((c) => c.kind === 'str')?.name ?? '';
-    const defaultMetric = dataset?.metrics[0] ?? 'COUNT(*)';
+    const timeCol = table?.columns.find((c) => c.kind === 'time')?.name ?? '';
+    const groupCol = table?.columns.find((c) => c.kind === 'str')?.name ?? '';
+    const metric = dataset?.metrics[0] ?? 'COUNT(*)';
     const tableName = dataset?.defaultTable || table?.name || '';
-    const xCol = defaultTimeCol || defaultGroupCol;
+    const xCol = timeCol || groupCol;
 
     const fresh: ChartConfig = {
       id: `chart-${Date.now()}`,
@@ -67,62 +55,32 @@ export class ChartDraftService {
       datasetId: dataset?.id ?? datasetId,
       tableName,
       xColumn: xCol,
-      timeColumn: defaultTimeCol,
+      timeColumn: timeCol,
       timeGrain: 'day',
       timeRange: 'Last 14 days',
-      metric: defaultMetric,
-      yColumns: [this.sqlEngine.parseMetricToSpec(defaultMetric)],
-      groupBy: defaultGroupCol,
+      metric,
+      yColumns: [this.sqlEngine.parseMetricToSpec(metric)],
+      groupBy: groupCol,
       sortDirection: 'asc',
-      topN: null,
-      rowLimit: 1000,
       showLegend: true,
       legendPosition: 'bottom',
       showDataLabels: false,
       colorPalette: 'cobalt',
       showGridlines: true,
-      axisMargin: 12,
       stacked: false,
-      barOrientation: 'vertical',
-      stackingMode: 'none',
-      barBorderRadius: 4,
-      lineStyle: 'smooth',
-      showMarkers: true,
-      lineWidth: 2.5,
-      lineDashed: false,
-      areaSmooth: true,
-      fillOpacity: 0.18,
-      pieInnerSize: 48,
-      pieLabelFormat: 'name_percent',
-      pieStartAngle: 0,
-      pieSliceGap: 2,
-      scatterDotSize: 5,
-      scatterDotShape: 'circle',
-      showTrendLine: false,
-      histogramBins: 10,
-      histogramGap: 0.05,
-      showBellCurve: false,
-      showOutliers: true,
-      whiskerStyle: 'solid',
-      treemapLayout: 'squarified',
-      treemapColorMode: 'category',
-      bubbleMinSize: 10,
-      bubbleMaxSize: 56,
-      bubbleOpacity: 0.65,
       yAxisFormat: 'count',
       sqlQuery: tableName
         ? this.sqlEngine.buildSqlFromBuilder({
             chartType: 'column',
             tableName,
             xColumn: xCol,
-            timeColumn: defaultTimeCol,
+            timeColumn: timeCol,
             timeGrain: 'day',
             timeRange: 'Last 14 days',
-            metric: defaultMetric,
-            groupBy: defaultGroupCol,
+            metric,
+            groupBy: groupCol,
             sortDirection: 'asc',
-            rowLimit: 1000,
-            isTimeX: Boolean(defaultTimeCol),
+            isTimeX: Boolean(timeCol),
           })
         : '',
     };

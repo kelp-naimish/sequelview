@@ -13,8 +13,7 @@ export type ChartType =
   | 'boxplot'
   | 'heatmap'
   | 'treemap'
-  | 'bubble'
-  | 'progress';
+  | 'bubble';
 
 export type ChartFamily =
   | 'bar_column'
@@ -91,13 +90,6 @@ export interface ChartSeries {
   type?: string;
 }
 
-export interface ProgressItem {
-  label: string;
-  percentage: number;
-  displayValue: string;
-  colorRole: 'primary' | 'secondary' | 'tertiary';
-}
-
 export interface ChartConfig {
   id: string;
   persisted?: boolean;
@@ -108,7 +100,7 @@ export interface ChartConfig {
   datasetId: string;
   tableName: string;
 
-  // Pick the data
+  // Data selection
   xColumn?: string;
   timeColumn: string;
   timeGrain: TimeGrain;
@@ -118,79 +110,29 @@ export interface ChartConfig {
   zColumn?: string;
   groupBy: string;
   sortDirection?: 'asc' | 'desc';
-  topN?: number | null;
-  rowLimit: number;
 
-  // Change the look (common)
-  xAxisTitle?: string;
-  yAxisTitle?: string;
+  // Appearance
   showLegend: boolean;
   legendPosition?: LegendPosition;
   showDataLabels?: boolean;
-  tooltipPrefix?: string;
-  tooltipSuffix?: string;
   colorPalette?: ColorPaletteId;
   showGridlines?: boolean;
-  axisMargin?: number;
-
-  // Bar / Column options
   stacked: boolean;
   barOrientation?: 'vertical' | 'horizontal';
   stackingMode?: StackingMode;
-  barWidth?: number;
-  barBorderRadius?: number;
-
-  // Line options
   lineStyle?: 'straight' | 'smooth' | 'step';
   showMarkers?: boolean;
-  lineWidth?: number;
-  lineDashed?: boolean;
-
-  // Area options
   areaSmooth?: boolean;
-  fillOpacity?: number;
-
-  // Pie / Donut options
   pieInnerSize?: number;
-  pieLabelFormat?: 'name_percent' | 'name' | 'percent' | 'value';
-  pieStartAngle?: number;
-  pieSliceGap?: number;
-
-  // Scatter options
-  scatterDotSize?: number;
-  scatterDotShape?: 'circle' | 'square' | 'diamond' | 'triangle';
   showTrendLine?: boolean;
-
-  // Histogram options
   histogramBins?: number;
-  histogramGap?: number;
   showBellCurve?: boolean;
-
-  // Box plot options
   showOutliers?: boolean;
-  whiskerStyle?: 'solid' | 'dash';
-  boxColor?: string;
-
-  // Heatmap options
-  heatmapLowColor?: string;
-  heatmapHighColor?: string;
-  heatmapBorderWidth?: number;
-
-  // Treemap options
-  treemapLayout?: 'squarified' | 'stripes' | 'sliceAndDice' | 'strip';
   treemapColorMode?: 'category' | 'value';
-
-  // Bubble options
-  bubbleMinSize?: number;
-  bubbleMaxSize?: number;
-  bubbleOpacity?: number;
 
   // Query & rendered data
   sqlQuery: string;
-  footerLeft?: string;
-  footerRight?: string;
   yAxisFormat?: 'currency_k' | 'hours' | 'percent' | 'count';
-  progressItems?: ProgressItem[];
   categories?: string[];
   yCategories?: string[];
   rawValues?: number[];
@@ -205,7 +147,6 @@ export interface DashboardItem {
   backendDatasetId?: number;
   description: string;
   updatedAt: string;
-  visualizationCountOverride?: number;
   isFavorite: boolean;
   shareToken: string;
   charts: ChartConfig[];

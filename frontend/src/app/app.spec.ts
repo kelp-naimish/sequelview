@@ -27,7 +27,6 @@ function makeChart(overrides: Partial<ChartConfig>): ChartConfig {
     timeRange: 'Last 14 days',
     metric: 'COUNT(*)',
     groupBy: '',
-    rowLimit: 1000,
     showLegend: true,
     stacked: false,
     sqlQuery: '',
@@ -129,7 +128,7 @@ describe('SequelView Live Backend Integration', () => {
     flushInitialSync();
     await Promise.resolve();
 
-    expect(workspace.backendStatus()).toBe('connected');
+    expect(workspace.error()).toBeNull();
     expect(workspace.dashboards().length).toBe(1);
     expect(workspace.dashboards()[0].title).toBe('Netflix Content Catalog');
     expect(workspace.availableDatasets()[0].id).toBe('netflix');
@@ -149,7 +148,6 @@ describe('SequelView Live Backend Integration', () => {
     }
     await new Promise((r) => setTimeout(r, 0));
 
-    expect(workspace.backendStatus()).toBe('error');
     expect(workspace.dashboards()).toEqual([]);
     expect(workspace.error()).toBeTruthy();
   });
@@ -162,7 +160,7 @@ describe('SequelView Live Backend Integration', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('SequelView');
     const wasDark = fixture.componentInstance.theme.isDark();
-    const themeBtn = el.querySelectorAll('button')[1] as HTMLButtonElement;
+    const themeBtn = el.querySelector('button[title*="mode"]') as HTMLButtonElement;
     themeBtn.click();
     expect(fixture.componentInstance.theme.isDark()).toBe(!wasDark);
   });
@@ -204,9 +202,9 @@ describe('SequelView Live Backend Integration', () => {
     expect(barDerived.categories).toEqual(['Movie', 'TV Show']);
     expect(barDerived.series[0].data).toEqual([6131, 2676]);
 
-    // Top-N + Others
+    // Pie chart
     const pieDerived = engine.deriveChartSeriesFromResult(
-      makeChart({ chartType: 'pie', topN: 2 }),
+      makeChart({ chartType: 'pie' }),
       {
         ok: true,
         columns: ['genre', 'cnt'],
@@ -219,7 +217,7 @@ describe('SequelView Live Backend Integration', () => {
         executionMs: 5,
       },
     );
-    expect(pieDerived.categories).toEqual(['Drama', 'Comedy', 'Others']);
+    expect(pieDerived.categories).toEqual(['Drama', 'Comedy', 'Doc']);
     expect(pieDerived.series[0].data).toEqual([500, 300, 100]);
 
     // Scatter + Trend
@@ -275,7 +273,6 @@ describe('SequelView Live Backend Integration', () => {
         { agg: 'AVG', column: 'units' },
       ],
       groupBy: '',
-      rowLimit: 1000,
     });
 
     expect(sql).toContain('SUM(revenue) AS sum_revenue');
