@@ -1,15 +1,37 @@
 import { Routes } from '@angular/router';
-import {Vizualization} from './vizualization/vizualization';
-import { App } from './app';
-import { Dashboard } from './dashboard/dashboard';
+import { DashboardsHome } from './pages/dashboards-home';
+import { DashboardView } from './pages/dashboard-view';
+import { VisualizationBuilder } from './pages/visualization-builder';
+import { SqlQueryView } from './pages/sql-query-view';
 
 export const routes: Routes = [
   {
-    path: 'vizualization',
-    component: Vizualization
+    path: '',
+    pathMatch: 'full',
+    component: DashboardsHome,
+  },
+  {
+    path: 'dashboard',
+    component: DashboardsHome,
+  },
+  {
+    path: 'dashboard/s/:publicId',
+    component: DashboardView,
   },
   {
     path: 'dashboard/:id',
-    component: Dashboard
-  }
+    component: DashboardView,
+  },
+  {
+    path: 'dashboard/:dashboardId/vizualization/:chartId',
+    component: VisualizationBuilder,
+  },
+  {
+    path: 'sql/:dashboardId/:chartId',
+    component: SqlQueryView,
+  },
+  {
+    path: '**',
+    component: DashboardsHome,
+  },
 ];

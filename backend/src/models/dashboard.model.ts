@@ -1,43 +1,61 @@
-import { Column, Model, Table, DataType, ForeignKey } from "sequelize-typescript";
-import { User } from "./user.model.js";
+import { Column, Model, Table, DataType, ForeignKey, HasMany } from 'sequelize-typescript';
+import { User } from './user.model.js';
+import { Vizualization } from './vizualization.model.js';
 
 @Table({
-    tableName: 'dashboard',
-    timestamps: true,
-    createdAt: 'created_at',
-    updatedAt: 'updated_at',
+  tableName: 'dashboard',
+  timestamps: true,
+  createdAt: 'created_at',
+  updatedAt: 'updated_at',
 })
 export class Dashboard extends Model<Dashboard> {
-    @Column({
-        type: DataType.UUID,
-        allowNull: false,
-        autoIncrement: true,
-        primaryKey: true,
-    })
-    declare dashboardId: string;
+  @Column({
+    type: DataType.UUID,
+    allowNull: false,
+    defaultValue: DataType.UUIDV4,
+    primaryKey: true,
+  })
+  declare dashboardId: string;
 
-    @Column({
-        type: DataType.TEXT,
-        allowNull: false,
-    })
-    declare dashboardName: string;
-    
-    @Column({
-        type: DataType.INTEGER,
-        allowNull: false,
-    })
-    declare datasetId: number;
+  @Column({
+    type: DataType.TEXT,
+    allowNull: false,
+  })
+  declare dashboardName: string;
 
-    @ForeignKey(() => User) 
-    @Column({
-        type: DataType.UUID,
-        allowNull: false,
-    })
-    declare userId: string;
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: false,
+  })
+  declare datasetId: number;
 
-    @Column({
-        type: DataType.TEXT,
-        allowNull: true,
-    })
-    declare publicId: string;
+  @Column({
+    type: DataType.TEXT,
+    allowNull: true,
+    defaultValue: '',
+  })
+  declare description: string;
+
+  @Column({
+    type: DataType.BOOLEAN,
+    allowNull: false,
+    defaultValue: false,
+  })
+  declare isFavorite: boolean;
+
+  @ForeignKey(() => User)
+  @Column({
+    type: DataType.UUID,
+    allowNull: true,
+  })
+  declare : string | null;
+
+  @Column({
+    type: DataType.TEXT,
+    allowNull: true,
+  })
+  declare publicId: string | null;
+
+  @HasMany(() => Vizualization, { onDelete: 'CASCADE' })
+  declare vizualizations?: Vizualization[];
 }

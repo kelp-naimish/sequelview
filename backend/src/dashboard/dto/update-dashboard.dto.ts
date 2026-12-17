@@ -1,6 +1,26 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateDashboardDto } from './create-dashboard.dto.js';
+import { IsArray, IsBoolean, IsInt, IsOptional, IsString } from 'class-validator';
+import { Type } from 'class-transformer';
 
-export class UpdateDashboardDto extends PartialType(CreateDashboardDto) {
-    
+export class UpdateDashboardDto {
+  @IsOptional()
+  @IsString()
+  dashboardName?: string;
+
+  @IsOptional()
+  @IsString()
+  description?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isFavorite?: boolean;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  datasetId?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  chartOrder?: string[];
 }

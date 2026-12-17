@@ -11,18 +11,40 @@ const browserDistFolder = join(import.meta.dirname, '../browser');
 
 const app = express();
 const angularApp = new AngularNodeAppEngine();
+const backendOrigin = process.env['BACKEND_URL'] || 'http://127.0.0.1:3000';
 
 /**
- * Example Express Rest API endpoints can be defined here.
- * Uncomment and define endpoints as necessary.
- *
- * Example:
- * ```ts
- * app.get('/api/{*splat}', (req, res) => {
- *   // Handle API request
- * });
- * ```
+ * Forward /api requests to the NestJS backend when running via the SSR Express server.
  */
+app.use('/api', express.raw({ type: '*/*', limit: '5mb' }), async (req, res) => {
+  try {
+    const upstreamPath = req.originalUrl.replace(/^\/api/, '') || '/';
+    const targetUrl = `${backendOrigin}${upstreamPath}`;
+    const headers: Record<string, string> = {};
+    for (const [key, value] of Object.entries(req.headers)) {
+      if (key.toLowerCase() === 'host' || value === undefined) continue;
+      headers[key] = Array.isArray(value) ? value.join(',') : value;
+    }
+
+    const hasBody = req.method !== 'GET' && req.method !== 'HEAD';
+    const upstream = await fetch(targetUrl, {
+      method: req.method,
+      headers,
+      body: hasBody && Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : undefined,
+    });
+
+    res.status(upstream.status);
+    upstream.headers.forEach((value, key) => {
+      if (key.toLowerCase() !== 'transfer-encoding') {
+        res.setHeader(key, value);
+      }
+    });
+    const payload = Buffer.from(await upstream.arrayBuffer());
+    res.send(payload);
+  } catch {
+    res.status(502).json({ message: 'Backend API unavailable' });
+  }
+});
 
 /**
  * Serve static files from /browser

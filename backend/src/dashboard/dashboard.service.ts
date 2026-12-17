@@ -1,87 +1,199 @@
-import { BadRequestException, Inject,Injectable } from '@nestjs/common';
-import { CreateDashboardDto } from './dto/create-dashboard.dto.js';
-import {CloneDashboardDto} from './dto/clone-dashboard.dto.js';
-import { uuidToSlug } from '../utils/uuid-slug.util.js';
-import { slugToUuid } from '../utils/uuid-slug.util.js';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Dashboard } from '../models/dashboard.model.js';
-import moment from 'moment';
 import { Vizualization } from '../models/vizualization.model.js';
+import { slugToUuid, uuidToSlug } from '../utils/uuid-slug.util.js';
+import { DatasetPoolService } from '../vizualization/dataset-pool.service.js';
+import { CloneDashboardDto } from './dto/clone-dashboard.dto.js';
+import { CreateDashboardDto } from './dto/create-dashboard.dto.js';
+import { UpdateDashboardDto } from './dto/update-dashboard.dto.js';
 
 @Injectable()
 export class DashboardService {
-  private readonly datasetNameToIdMapping: {[key: string]:number} = {
-    'netflix': 1,
-    'ecommerce': 2,
-    'student': 3,
-    'zomato': 4
+  constructor(
+    @InjectModel(Dashboard) private DashboardModel: typeof Dashboard,
+    @InjectModel(Vizualization) private VizualizationModel: typeof Vizualization,
+    private readonly datasetPoolService: DatasetPoolService,
+  ) {}
+
+  async listDashboards() {
+    const dashboards = await this.DashboardModel.findAll({
+      include: [Vizualization],
+      order: [['updated_at', 'DESC']],
+    });
+    return dashboards.map((d) => this.serializeDashboard(d));
   }
 
-  constructor (@InjectModel(Dashboard)private DashboardModel: typeof Dashboard, @InjectModel(Vizualization)private VizualizationModel: typeof Vizualization){}
-
-  async viewDashboard(dashboardId: string){
-    const dashboard = await this.DashboardModel.findOne({dashboardId:dashboardId} as any);
-
+  async viewDashboard(dashboardId: string) {
+    const dashboard = await this.DashboardModel.findOne({
+      where: { dashboardId },
+      include: [Vizualization],
+    });
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found');
+    }
+    return this.serializeDashboard(dashboard);
   }
-  
-  async createDashboard(createDashboardDto: CreateDashboardDto){
-    const { dashboardName, datasetName, userId } = createDashboardDto;
-    const datasetId: number = this.datasetNameToIdMapping[datasetName];
 
-    if(!datasetId){
-      throw new BadRequestException('Unknown Dataset: ${datasetName}')
+  async createDashboard(createDashboardDto: CreateDashboardDto) {
+    const { dashboardName, datasetName, datasetId: rawDatasetId, description, isFavorite } =
+      createDashboardDto;
+
+    const resolvedDatasetId = this.datasetPoolService.resolveDatasetId(
+      rawDatasetId ?? datasetName ?? '',
+    );
+    if (!resolvedDatasetId) {
+      throw new BadRequestException(
+        `Unknown dataset: ${String(rawDatasetId ?? datasetName ?? 'unspecified')}`,
+      );
     }
 
-    const result = await this.DashboardModel.create({dashboardName: dashboardName, datasetId: datasetId, userId: userId} as any);    
+    const datasetCfg = this.datasetPoolService.getDatasetConfig(resolvedDatasetId);
+    const created = await this.DashboardModel.create({
+      dashboardName: dashboardName.trim(),
+      datasetId: resolvedDatasetId,
+      description:
+        description ??
+        `Live analytics workspace connected to ${datasetCfg?.name ?? 'PostgreSQL'}.`,
+      publicId: null,
+      isFavorite: isFavorite ?? false,
+    } as any);
 
-    if(!result){
-      throw new BadRequestException('Dashboard not created')
+    if (!created) {
+      throw new BadRequestException('Dashboard not created');
     }
+
+    return this.viewDashboard(created.dashboardId);
   }
 
-  async cloneDashboard(cloneDashboardDto: CloneDashboardDto){
+  async updateDashboard(dashboardId: string, dto: UpdateDashboardDto) {
+    const dashboard = await this.DashboardModel.findOne({ where: { dashboardId } });
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found');
+    }
+
+    await dashboard.update({
+      dashboardName: dto.dashboardName ?? dashboard.dashboardName,
+      description: dto.description ?? dashboard.description,
+      isFavorite: dto.isFavorite ?? dashboard.isFavorite,
+      datasetId: dto.datasetId ?? dashboard.datasetId,
+    });
+
+    if (dto.chartOrder && dto.chartOrder.length > 0) {
+      for (let i = 0; i < dto.chartOrder.length; i++) {
+        await this.VizualizationModel.update(
+          { position: i },
+          { where: { dashboardId, vizualizationId: dto.chartOrder[i] } },
+        );
+      }
+    }
+
+    return this.viewDashboard(dashboardId);
+  }
+
+  async deleteDashboard(dashboardId: string) {
+    const dashboard = await this.DashboardModel.findOne({ where: { dashboardId } });
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found');
+    }
+    await this.VizualizationModel.destroy({ where: { dashboardId } });
+    await dashboard.destroy();
+    return { deleted: true, dashboardId };
+  }
+
+  async cloneDashboard(cloneDashboardDto: CloneDashboardDto) {
     const { dashboardId } = cloneDashboardDto;
-    const dashboardToClone = await this.DashboardModel.findOne({where: {dashboardId: dashboardId}});
+    const dashboardToClone = await this.DashboardModel.findOne({
+      where: { dashboardId },
+    });
 
-    const vizualizationToClone = await this.VizualizationModel.findAll({where: {dashboardId: dashboardId}});
-
-    if(!dashboardToClone){
-        throw new BadRequestException('Dashboard not found');
+    if (!dashboardToClone) {
+      throw new NotFoundException('Dashboard not found');
     }
 
-    const newDashboard = await this.DashboardModel.create({dashboardName: dashboardToClone.dashboardName, datasetId: dashboardToClone.datasetId, userId: dashboardToClone.userId} as any);
+    const vizualizationsToClone = await this.VizualizationModel.findAll({
+      where: { dashboardId },
+      order: [
+        ['position', 'ASC'],
+        ['created_at', 'ASC'],
+      ],
+    });
 
-    if(!newDashboard){
-        throw new BadRequestException('Dashboard not created');
+    const newDashboard = await this.DashboardModel.create({
+      dashboardName: `${dashboardToClone.dashboardName} (Copy)`,
+      datasetId: dashboardToClone.datasetId,
+      description: dashboardToClone.description,
+      isFavorite: false,
+    } as any);
+
+    for (let i = 0; i < vizualizationsToClone.length; i++) {
+      const viz = vizualizationsToClone[i];
+      await this.VizualizationModel.create({
+        vizualizationName: viz.vizualizationName,
+        chartType: viz.chartType,
+        query: viz.query,
+        chartOption: viz.chartOption,
+        position: viz.position ?? i,
+        dashboardId: newDashboard.dashboardId,
+      } as any);
     }
 
-    for(const viz of vizualizationToClone){
-        const vizResult = await this.VizualizationModel.create({vizualizationName: viz.vizualizationName, chartType: viz.chartType, query: viz.query, chartOption: viz.chartOption, dashboardId: newDashboard.dashboardId} as any);
-        if(!vizResult){
-          throw new BadRequestException('Clone Vizualization not created')
-        }
-    }
+    return this.viewDashboard(newDashboard.dashboardId);
   }
 
-  async shareDashboard(dashboardId: string){
-    const public_id = uuidToSlug(dashboardId);
-    const user = await this.DashboardModel.findOne({where: {dashboardId: dashboardId}});
-
-    if(!user){
-      throw new BadRequestException('Dashboard not found');
+  async shareDashboard(dashboardId: string) {
+    const dashboard = await this.DashboardModel.findOne({ where: { dashboardId } });
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found');
     }
 
-    await this.DashboardModel.update({publicId: public_id}, {where: {dashboardId: dashboardId}});
+    const publicId = dashboard.publicId || uuidToSlug(dashboardId);
+    await dashboard.update({ publicId });
+    return { dashboardId, publicId };
   }
 
-  async publicDashboard(public_id: string){
-    const dashboardId = slugToUuid(public_id);
+  async publicDashboard(publicId: string) {
+    const decodedUuid = slugToUuid(publicId);
+    const whereClause = decodedUuid ? { dashboardId: decodedUuid } : { publicId };
 
-    const dashboard = await this.DashboardModel.findOne({dashboardId:dashboardId} as any);
+    const dashboard = await this.DashboardModel.findOne({
+      where: whereClause,
+      include: [Vizualization],
+    });
 
-    if(!dashboard){
-      throw new BadRequestException('Dashboard Not Found')
+    if (!dashboard) {
+      throw new NotFoundException('Dashboard not found');
     }
+
+    return this.serializeDashboard(dashboard);
   }
-  
+
+  private serializeDashboard(dashboard: Dashboard) {
+    const datasetCfg = this.datasetPoolService.getDatasetConfig(dashboard.datasetId);
+    const rawViz = dashboard.vizualizations ?? [];
+    const sortedViz = [...rawViz].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+    return {
+      dashboardId: dashboard.dashboardId,
+      dashboardName: dashboard.dashboardName,
+      datasetId: dashboard.datasetId,
+      datasetKey: datasetCfg?.key ?? String(dashboard.datasetId),
+      description: dashboard.description ?? '',
+      isFavorite: Boolean(dashboard.isFavorite),
+      publicId: dashboard.publicId ?? null,
+      updatedAt:
+        (dashboard as unknown as Record<string, unknown>)['updated_at'] ??
+        dashboard.updatedAt ??
+        new Date().toISOString(),
+      vizualizations: sortedViz.map((v) => ({
+        vizualizationId: v.vizualizationId,
+        dashboardId: v.dashboardId,
+        vizualizationName: v.vizualizationName,
+        chartType: v.chartType,
+        query: v.query,
+        chartOption: v.chartOption ?? {},
+        position: v.position ?? 0,
+      })),
+    };
+  }
 }
