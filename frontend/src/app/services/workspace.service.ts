@@ -230,10 +230,10 @@ export class WorkspaceService {
       title: dto.dashboardName,
       datasetId: dto.datasetKey,
       backendDatasetId: dto.datasetId,
-      description: dto.description || '',
+      description: dto.description,
       updatedAt: this.formatUpdatedAt(dto.updatedAt),
-      isFavorite: Boolean(dto.isFavorite),
-      shareToken: dto.publicId || '',
+      isFavorite: dto.isFavorite,
+      shareToken: dto.publicId ?? '',
       charts: (dto.vizualizations ?? []).map((v) => this.mapVizualization(v, dto.datasetKey)),
     };
   }
@@ -264,7 +264,7 @@ export class WorkspaceService {
       groupBy: typeof opt.groupBy === 'string' ? opt.groupBy : '',
       showLegend: typeof opt.showLegend === 'boolean' ? opt.showLegend : true,
       stacked: typeof opt.stacked === 'boolean' ? opt.stacked : false,
-      sqlQuery: v.query || '',
+      sqlQuery: v.query,
       yAxisFormat: opt.yAxisFormat ?? 'count',
       categories: Array.isArray(opt.categories) ? (opt.categories as string[]) : [],
       series: Array.isArray(opt.series) ? (opt.series as ChartSeries[]) : [],

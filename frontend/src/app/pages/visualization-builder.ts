@@ -333,9 +333,7 @@ export class VisualizationBuilder {
   }
 
   isNumericColumn(colName: string): boolean {
-    const val = this.activeTableResult().rows[0]?.[colName];
-    if (typeof val === 'number') return true;
-    return typeof val === 'string' && val.trim() !== '' && !Number.isNaN(Number(val));
+    return this.sqlEngine.isNumericValue(this.activeTableResult().rows[0]?.[colName]);
   }
 
   formatCell(val: SqlCellValue): string {

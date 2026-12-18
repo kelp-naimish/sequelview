@@ -59,10 +59,6 @@ export class DashboardService {
       isFavorite: isFavorite ?? false,
     } as any);
 
-    if (!created) {
-      throw new BadRequestException('Dashboard not created');
-    }
-
     return this.viewDashboard(created.dashboardId);
   }
 
@@ -181,10 +177,10 @@ export class DashboardService {
       datasetId: dashboard.datasetId,
       datasetKey: datasetCfg?.key ?? String(dashboard.datasetId),
       description: dashboard.description ?? '',
-      isFavorite: Boolean(dashboard.isFavorite),
+      isFavorite: dashboard.isFavorite,
       publicId: dashboard.publicId ?? null,
       updatedAt:
-        (dashboard as unknown as Record<string, unknown>)['updated_at'] ??
+        dashboard.updated_at ??
         dashboard.updatedAt ??
         new Date().toISOString(),
       vizualizations: sortedViz.map((v) => ({

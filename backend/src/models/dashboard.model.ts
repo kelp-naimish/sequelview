@@ -9,6 +9,8 @@ import { Vizualization } from './vizualization.model.js';
   updatedAt: 'updated_at',
 })
 export class Dashboard extends Model<Dashboard> {
+  declare updated_at: Date;
+
   @Column({
     type: DataType.UUID,
     allowNull: false,

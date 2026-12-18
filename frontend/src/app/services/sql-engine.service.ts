@@ -518,7 +518,7 @@ export class SqlEngineService {
     };
   }
 
-  private isNumericValue(val: SqlCellValue): boolean {
+  isNumericValue(val: SqlCellValue): boolean {
     if (typeof val === 'number') return Number.isFinite(val);
     return typeof val === 'string' && val.trim() !== '' && !Number.isNaN(Number(val));
   }
