@@ -25,7 +25,7 @@ function makeChart(overrides: Partial<ChartConfig>): ChartConfig {
     timeColumn: '',
     timeGrain: 'day',
     timeRange: 'Last 14 days',
-    metric: 'COUNT(*)',
+    yColumn: '',
     groupBy: '',
     showLegend: true,
     stacked: false,
@@ -258,34 +258,29 @@ describe('SequelView Live Backend Integration', () => {
     expect(boxDerived.outliers).toEqual([[0, 100]]);
   });
 
-  it('should build and render multiple Y metrics in the same chart', () => {
+  it('should build a chart with one Y column counted', () => {
     const engine = TestBed.inject(SqlEngineService);
     const sql = engine.buildSqlFromBuilder({
       chartType: 'column',
       tableName: 'orders',
       xColumn: 'region',
-      timeColumn: '',
       timeGrain: 'day',
       timeRange: 'All time',
-      metric: 'SUM(revenue)',
-      yColumns: [
-        { agg: 'SUM', column: 'revenue' },
-        { agg: 'AVG', column: 'units' },
-      ],
+      yColumn: 'revenue',
       groupBy: '',
     });
 
-    expect(sql).toContain('SUM(revenue) AS sum_revenue');
-    expect(sql).toContain('AVG(units) AS avg_units');
+    expect(sql).toContain('COUNT(revenue) AS count_revenue');
+    expect(sql).not.toContain('SUM(');
 
     const derived = engine.deriveChartSeriesFromResult(
-      makeChart({ xColumn: 'region', metric: 'SUM(revenue)' }),
+      makeChart({ xColumn: 'region', yColumn: 'revenue' }),
       {
         ok: true,
-        columns: ['region', 'sum_revenue', 'avg_units'],
+        columns: ['region', 'count_revenue'],
         rows: [
-          { region: 'West', sum_revenue: 125, avg_units: 4 },
-          { region: 'East', sum_revenue: 80, avg_units: 3 },
+          { region: 'West', count_revenue: 125 },
+          { region: 'East', count_revenue: 80 },
         ],
         rowCount: 2,
         executionMs: 2,
@@ -293,9 +288,26 @@ describe('SequelView Live Backend Integration', () => {
     );
 
     expect(derived.series).toEqual([
-      { name: 'sum_revenue', data: [125, 80] },
-      { name: 'avg_units', data: [4, 3] },
+      { name: 'count_revenue', data: [80, 125] },
     ]);
+  });
+
+  it('should require X and support count graphs without Y', () => {
+    const engine = TestBed.inject(SqlEngineService);
+    const baseConfig = {
+      chartType: 'column' as const,
+      tableName: 'orders',
+      timeGrain: 'day' as const,
+      timeRange: 'All time' as const,
+      groupBy: '',
+    };
+
+    expect(engine.buildSqlFromBuilder({ ...baseConfig, xColumn: '', yColumn: '' })).toBe('');
+    expect(engine.buildSqlFromBuilder({
+      ...baseConfig,
+      xColumn: 'region',
+      yColumn: '',
+    })).toContain('COUNT(*) AS count');
   });
 
   it('should filter live dashboards in DashboardsHome', async () => {

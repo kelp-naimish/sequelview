@@ -1,13 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
-  AggregationFn,
   ChartConfig,
   ChartDataPoint,
   ChartSeries,
   ChartType,
   DatasetDefinition,
-  MetricColumnSpec,
   SqlCellValue,
   SqlQueryResult,
   TimeGrain,
@@ -47,7 +45,6 @@ export class SqlEngineService {
           engine: s.engine || 'PostgreSQL',
           defaultTable: prev?.defaultTable ?? '',
           tables: prev?.tables ?? [],
-          metrics: prev?.metrics ?? ['COUNT(*)'],
           schemaLoaded: prev?.schemaLoaded ?? false,
         };
       }),
@@ -83,7 +80,6 @@ export class SqlEngineService {
         ...current,
         defaultTable: schema.tables[0]?.name ?? '',
         tables: schema.tables,
-        metrics: schema.metrics.length > 0 ? schema.metrics : ['COUNT(*)'],
         schemaLoaded: true,
       };
       this.backendDatasets.update((list) =>
@@ -117,11 +113,9 @@ export class SqlEngineService {
     chartType?: ChartType;
     tableName: string;
     xColumn?: string;
-    timeColumn: string;
     timeGrain: TimeGrain;
     timeRange: TimeRange;
-    metric: string;
-    yColumns?: MetricColumnSpec[];
+    yColumn?: string;
     zColumn?: string;
     groupBy: string;
     sortDirection?: 'asc' | 'desc';
@@ -132,35 +126,36 @@ export class SqlEngineService {
 
     const chartType = config.chartType ?? 'column';
     const sortDir = (config.sortDirection ?? 'desc').toUpperCase();
-    const xCol = config.xColumn || config.timeColumn;
-    const yExprs = this.resolveMetricExpressions(config.metric, config.yColumns);
-    const numCol = this.extractColumnFromMetric(yExprs[0] ?? config.metric);
+    const xCol = config.xColumn ?? '';
+    const yCol = config.yColumn ?? '';
 
     if (chartType === 'scatter' || chartType === 'bubble') {
-      const cols =
-        chartType === 'bubble'
-          ? [xCol || numCol, numCol, config.zColumn || numCol]
-          : [xCol || numCol, numCol];
+      if (!xCol || !yCol || (chartType === 'bubble' && !config.zColumn)) return '';
+      const cols = chartType === 'bubble' ? [xCol, yCol, config.zColumn] : [xCol, yCol];
       if (config.groupBy) cols.push(config.groupBy);
-      return `SELECT\n  ${cols.filter(Boolean).join(',\n  ')}\nFROM ${table};`;
+      return `SELECT\n  ${cols.join(',\n  ')}\nFROM ${table};`;
     }
 
     if (chartType === 'histogram') {
-      return `SELECT\n  ${numCol} AS value\nFROM ${table};`;
+      if (!yCol) return '';
+      return `SELECT\n  ${yCol} AS value\nFROM ${table};`;
     }
 
     if (chartType === 'boxplot') {
-      const catCol = xCol || config.groupBy;
-      const cols = catCol ? [`${catCol} AS category`, `${numCol} AS value`] : [`${numCol} AS value`];
+      if (!yCol) return '';
+      const catCol = xCol;
+      const cols = catCol ? [`${catCol} AS category`, `${yCol} AS value`] : [`${yCol} AS value`];
       return `SELECT\n  ${cols.join(',\n  ')}\nFROM ${table};`;
     }
 
     if (chartType === 'heatmap') {
-      if (!xCol || !config.groupBy) return `SELECT * FROM ${table};`;
-      return `SELECT\n  ${xCol},\n  ${config.groupBy},\n  ${yExprs[0]} AS value\nFROM ${table}\nGROUP BY 1, 2\nORDER BY 1 ${sortDir};`;
+      if (!xCol || !config.groupBy) return '';
+      const countExpression = yCol ? `COUNT(${yCol})` : 'COUNT(*)';
+      return `SELECT\n  ${xCol},\n  ${config.groupBy},\n  ${countExpression} AS value\nFROM ${table}\nGROUP BY 1, 2\nORDER BY 1 ${sortDir};`;
     }
 
     if (chartType === 'treemap') {
+      if (!xCol) return '';
       const cols: string[] = [];
       const groups: string[] = [];
       if (xCol) {
@@ -171,27 +166,23 @@ export class SqlEngineService {
         cols.push(config.groupBy);
         groups.push(String(groups.length + 1));
       }
-      cols.push(`${yExprs[0]} AS value`);
+      cols.push(`${yCol ? `COUNT(${yCol})` : 'COUNT(*)'} AS value`);
       const groupLine = groups.length ? `\nGROUP BY ${groups.join(', ')}` : '';
       return `SELECT\n  ${cols.join(',\n  ')}\nFROM ${table}${groupLine}\nORDER BY ${groups.length + 1} ${sortDir};`;
     }
 
     const selectCols: string[] = [];
     const groupCols: string[] = [];
-    const isTime =
-      Boolean(xCol) &&
-      chartType !== 'pie' &&
-      (config.isTimeX ?? (xCol === config.timeColumn && Boolean(config.timeColumn)));
+    if (!xCol) return '';
+    const isTime = chartType !== 'pie' && config.isTimeX === true;
 
-    if (xCol) {
-      selectCols.push(isTime ? `date_trunc('${config.timeGrain}', ${xCol}) AS period` : xCol);
-      groupCols.push('1');
-    }
-    if (config.groupBy && chartType !== 'pie' && yExprs.length <= 1) {
+    selectCols.push(isTime ? `date_trunc('${config.timeGrain}', ${xCol}) AS period` : xCol);
+    groupCols.push('1');
+    if (config.groupBy && chartType !== 'pie') {
       selectCols.push(config.groupBy);
       groupCols.push(String(groupCols.length + 1));
     }
-    yExprs.forEach((expr, idx) => selectCols.push(`${expr} AS ${this.metricAlias(expr, idx)}`));
+    selectCols.push(`${yCol ? `COUNT(${yCol})` : 'COUNT(*)'} AS ${yCol ? `count_${yCol}` : 'count'}`);
 
     const lines = ['SELECT', `  ${selectCols.join(',\n  ')}`, `FROM ${table}`];
     if (groupCols.length) {
@@ -258,13 +249,6 @@ export class SqlEngineService {
       default:
         return this.deriveCartesian(config, cols, rows, first, sqlResult);
     }
-  }
-
-  parseMetricToSpec(metric: string): MetricColumnSpec {
-    const m = metric.match(/^(SUM|AVG|COUNT|MIN|MAX)\(\s*([^)]+)\s*\)$/i);
-    return m
-      ? { agg: m[1].toUpperCase() as AggregationFn, column: m[2].trim() }
-      : { agg: 'COUNT', column: '*' };
   }
 
   private deriveScatter(
@@ -434,7 +418,7 @@ export class SqlEngineService {
 
     return {
       categories: entries.map(([k]) => k),
-      series: [{ name: config.metric || valueCol, data: entries.map(([, v]) => this.round2(v)) }],
+      series: [{ name: valueCol, data: entries.map(([, v]) => this.round2(v)) }],
       sqlResult,
     };
   }
@@ -447,27 +431,8 @@ export class SqlEngineService {
     sqlResult: SqlQueryResult,
   ): DerivedChartData {
     const xCol = cols[0];
-    const numericCols = cols.filter((c, i) => i > 0 && this.isNumericValue(first[c]));
     const groupCol = cols.length >= 3 && !this.isNumericValue(first[cols[1]]) ? cols[1] : null;
-    const valueCols = numericCols.length > 0 ? numericCols : [cols[cols.length - 1]];
-
-    if (!groupCol && valueCols.length > 1) {
-      const ordered = [...rows];
-      if (config.sortDirection) {
-        ordered.sort((a, b) =>
-          config.sortDirection === 'desc'
-            ? String(b[xCol] ?? '').localeCompare(String(a[xCol] ?? ''))
-            : String(a[xCol] ?? '').localeCompare(String(b[xCol] ?? '')),
-        );
-      }
-      return {
-        categories: ordered.map((r) => this.formatCategoryLabel(String(r[xCol] ?? ''))),
-        series: valueCols.map((vc) => ({ name: vc, data: ordered.map((r) => this.toNumber(r[vc])) })),
-        sqlResult,
-      };
-    }
-
-    const valueCol = valueCols[0];
+    const valueCol = cols.find((col, index) => index > 0 && this.isNumericValue(first[col])) ?? cols[cols.length - 1];
     const catTotals = this.sumByColumn(rows, xCol, valueCol, '');
 
     if (groupCol) {
@@ -498,7 +463,7 @@ export class SqlEngineService {
       categories: entries.map(([c]) => this.formatCategoryLabel(c)),
       series: [
         {
-          name: this.metricAlias(config.metric || valueCol),
+          name: valueCol,
           data: entries.map(([, v]) => this.round2(v)),
         },
       ],
@@ -518,19 +483,6 @@ export class SqlEngineService {
       totals.set(key, (totals.get(key) ?? 0) + this.toNumber(r[valCol]));
     }
     return totals;
-  }
-
-  private resolveMetricExpressions(primaryMetric: string, yColumns?: MetricColumnSpec[]): string[] {
-    if (yColumns && yColumns.length > 0) {
-      return yColumns.map((y) =>
-        y.agg === 'COUNT' && (!y.column || y.column === '*') ? 'COUNT(*)' : `${y.agg}(${y.column})`,
-      );
-    }
-    return [primaryMetric || 'COUNT(*)'];
-  }
-
-  private extractColumnFromMetric(metric: string): string {
-    return metric.match(/\(\s*([^)*]+)\s*\)/)?.[1].trim() ?? '';
   }
 
   private computeLinearTrend(points: [number, number][]): [number, number][] {
@@ -597,14 +549,6 @@ export class SqlEngineService {
     const m = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (!m) return raw;
     return `${MONTHS[parseInt(m[2], 10) - 1] ?? m[2]} ${parseInt(m[3], 10)}`;
-  }
-
-  private metricAlias(metric: string, idx = 0): string {
-    if (metric.toUpperCase().startsWith('COUNT(')) return 'record_count';
-    const col = this.extractColumnFromMetric(metric);
-    const agg = metric.match(/^([A-Z]+)\(/i)?.[1];
-    if (agg && col) return `${agg.toLowerCase()}_${col}`;
-    return idx === 0 ? 'metric_value' : `metric_${idx + 1}`;
   }
 
   private errorResult(error: string): SqlQueryResult {

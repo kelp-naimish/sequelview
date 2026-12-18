@@ -239,7 +239,10 @@ export class WorkspaceService {
   }
 
   private mapVizualization(v: BackendVizualizationDto, datasetKey: string): ChartConfig {
-    const opt = (v.chartOption ?? {}) as Partial<ChartConfig>;
+    const chartOptions = { ...(v.chartOption ?? {}) };
+    delete chartOptions['metric'];
+    delete chartOptions['yColumns'];
+    const opt = chartOptions as Partial<ChartConfig>;
     const rawSpan = Number(opt.colSpan);
     const colSpan: 4 | 6 | 8 | 12 =
       rawSpan === 4 || rawSpan === 6 || rawSpan === 8 || rawSpan === 12 ? rawSpan : 8;
@@ -257,7 +260,7 @@ export class WorkspaceService {
       timeColumn: typeof opt.timeColumn === 'string' ? opt.timeColumn : '',
       timeGrain: (opt.timeGrain as TimeGrain) || 'day',
       timeRange: (opt.timeRange as TimeRange) || 'Last 14 days',
-      metric: typeof opt.metric === 'string' ? opt.metric : 'COUNT(*)',
+      yColumn: typeof opt.yColumn === 'string' ? opt.yColumn : '',
       groupBy: typeof opt.groupBy === 'string' ? opt.groupBy : '',
       showLegend: typeof opt.showLegend === 'boolean' ? opt.showLegend : true,
       stacked: typeof opt.stacked === 'boolean' ? opt.stacked : false,

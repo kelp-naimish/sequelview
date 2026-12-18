@@ -1,9 +1,9 @@
-import {Injectable, PLATFORM_ID, inject, signal} from '@angular/core';
-import {isPlatformBrowser} from '@angular/common';
+import { Injectable, PLATFORM_ID, inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
 
-const THEME_STORAGE_KEY = 'sequelview_theme_v1';
+const THEME_STORAGE_KEY = 'sequelview_theme';
 
-@Injectable({providedIn: 'root'})
+@Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly platformId = inject(PLATFORM_ID);
   readonly isDark = signal<boolean>(false);
@@ -23,14 +23,6 @@ export class ThemeService {
     if (isPlatformBrowser(this.platformId)) {
       window.localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
       this.applyClass(next);
-    }
-  }
-
-  setDark(dark: boolean): void {
-    this.isDark.set(dark);
-    if (isPlatformBrowser(this.platformId)) {
-      window.localStorage.setItem(THEME_STORAGE_KEY, dark ? 'dark' : 'light');
-      this.applyClass(dark);
     }
   }
 

@@ -20,7 +20,6 @@ export interface BackendDatasetSchema {
     engine: string;
   };
   tables: DatasetTable[];
-  metrics: string[];
 }
 
 export interface BackendVizualizationDto {

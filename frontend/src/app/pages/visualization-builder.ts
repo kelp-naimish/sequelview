@@ -265,20 +265,11 @@ export class VisualizationBuilder {
 
     const loaded = this.chartDraft.loadForRoute(dId, cId);
     if (ds && !loaded.tableName && ds.defaultTable) {
-      const firstTable = ds.tables[0];
-      const timeCol = firstTable?.columns.find((c) => c.kind === 'time')?.name ?? '';
-      const groupCol = firstTable?.columns.find((c) => c.kind === 'str')?.name ?? '';
-      const metric = ds.metrics[0] ?? 'COUNT(*)';
       Object.assign(loaded, {
         datasetId: ds.id,
         tableName: ds.defaultTable,
-        timeColumn: timeCol,
-        xColumn: timeCol || groupCol,
-        groupBy: groupCol,
-        metric,
-        yColumns: [this.sqlEngine.parseMetricToSpec(metric)],
       });
-      loaded.sqlQuery = this.buildSql(loaded, firstTable?.columns ?? []);
+      loaded.sqlQuery = '';
     }
 
     this.chart.set(loaded);
@@ -378,16 +369,14 @@ export class VisualizationBuilder {
   }
 
   private buildSql(base: ChartConfig, cols = this.currentTable()?.columns ?? []): string {
-    const xCol = base.xColumn || base.timeColumn;
+    const xCol = base.xColumn ?? '';
     return this.sqlEngine.buildSqlFromBuilder({
       chartType: base.chartType,
       tableName: base.tableName,
       xColumn: xCol,
-      timeColumn: base.timeColumn,
       timeGrain: base.timeGrain,
       timeRange: base.timeRange,
-      metric: base.metric,
-      yColumns: base.yColumns,
+      yColumn: base.yColumn,
       zColumn: base.zColumn,
       groupBy: base.groupBy,
       sortDirection: base.sortDirection,
@@ -399,10 +388,16 @@ export class VisualizationBuilder {
     const sqlQuery = this.buildSql(base);
     const updated = this.patchChart({
       sqlQuery,
-      subtitle: `${base.timeRange} · ${base.groupBy ? 'Split by ' + base.groupBy : 'Total'} · ${base.metric}`,
+      subtitle: [base.timeRange, base.groupBy ? `Split by ${base.groupBy}` : 'Total', base.yColumn ? `COUNT(${base.yColumn})` : 'COUNT(*)']
+        .filter(Boolean)
+        .join(' · '),
     });
     this.sqlControl.setValue(sqlQuery, { emitEvent: false });
-    void this.executeCurrentChartQuery(updated);
+    if (sqlQuery) {
+      void this.executeCurrentChartQuery(updated);
+    } else {
+      this.queryResult.set(EMPTY_RESULT);
+    }
   }
 
   private async executeCurrentChartQuery(config: ChartConfig): Promise<void> {

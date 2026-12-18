@@ -27,13 +27,6 @@ export type ChartFamily =
   | 'treemap'
   | 'bubble';
 
-export type AggregationFn = 'SUM' | 'AVG' | 'COUNT' | 'MIN' | 'MAX';
-
-export interface MetricColumnSpec {
-  column: string;
-  agg: AggregationFn;
-}
-
 export type TimeGrain = 'day' | 'week' | 'month' | 'year';
 
 export type TimeRange = 'Last 14 days' | 'Last 30 days' | 'All time';
@@ -63,7 +56,6 @@ export interface DatasetDefinition {
   engine: string;
   defaultTable: string;
   tables: DatasetTable[];
-  metrics: string[];
   schemaLoaded?: boolean;
 }
 
@@ -105,8 +97,7 @@ export interface ChartConfig {
   timeColumn: string;
   timeGrain: TimeGrain;
   timeRange: TimeRange;
-  metric: string;
-  yColumns?: MetricColumnSpec[];
+  yColumn?: string;
   zColumn?: string;
   groupBy: string;
   sortDirection?: 'asc' | 'desc';
