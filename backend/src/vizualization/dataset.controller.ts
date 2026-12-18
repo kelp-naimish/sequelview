@@ -1,4 +1,4 @@
-import { Body, Controller, Get, NotFoundException, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { DatasetPoolService } from './dataset-pool.service.js';
 import { RunQueryDto } from './dto/run-query.dto.js';
 
@@ -13,11 +13,9 @@ export class DatasetController {
 
   @Get('datasets/:datasetId/schema')
   getSchema(@Param('datasetId') datasetIdParam: string) {
-    const datasetId = this.datasetPoolService.resolveDatasetId(datasetIdParam);
-    if (!datasetId) {
-      throw new NotFoundException(`Dataset "${datasetIdParam}" not found`);
-    }
-    return this.datasetPoolService.getDatasetSchema(datasetId);
+    return this.datasetPoolService.getDatasetSchema(
+      this.datasetPoolService.resolveDatasetIdOrThrow(datasetIdParam),
+    );
   }
 
   @Get('datasets/:datasetId/tables/:tableName/samples')
@@ -26,12 +24,8 @@ export class DatasetController {
     @Param('tableName') tableName: string,
     @Query('limit') limit?: string,
   ) {
-    const datasetId = this.datasetPoolService.resolveDatasetId(datasetIdParam);
-    if (!datasetId) {
-      throw new NotFoundException(`Dataset "${datasetIdParam}" not found`);
-    }
     return this.datasetPoolService.getSampleRows(
-      datasetId,
+      this.datasetPoolService.resolveDatasetIdOrThrow(datasetIdParam),
       tableName,
       limit ? Number(limit) : 12,
     );

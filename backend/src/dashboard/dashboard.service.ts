@@ -11,13 +11,13 @@ import { UpdateDashboardDto } from './dto/update-dashboard.dto.js';
 @Injectable()
 export class DashboardService {
   constructor(
-    @InjectModel(Dashboard) private DashboardModel: typeof Dashboard,
-    @InjectModel(Vizualization) private VizualizationModel: typeof Vizualization,
+    @InjectModel(Dashboard) private readonly dashboardModel: typeof Dashboard,
+    @InjectModel(Vizualization) private readonly vizualizationModel: typeof Vizualization,
     private readonly datasetPoolService: DatasetPoolService,
   ) {}
 
   async listDashboards() {
-    const dashboards = await this.DashboardModel.findAll({
+    const dashboards = await this.dashboardModel.findAll({
       include: [Vizualization],
       order: [['updated_at', 'DESC']],
     });
@@ -25,49 +25,33 @@ export class DashboardService {
   }
 
   async viewDashboard(dashboardId: string) {
-    const dashboard = await this.DashboardModel.findOne({
-      where: { dashboardId },
-      include: [Vizualization],
-    });
-    if (!dashboard) {
-      throw new NotFoundException('Dashboard not found');
-    }
+    const dashboard = await this.findDashboard({ dashboardId }, true);
     return this.serializeDashboard(dashboard);
   }
 
-  async createDashboard(createDashboardDto: CreateDashboardDto) {
-    const { dashboardName, datasetName, datasetId: rawDatasetId, description, isFavorite } =
-      createDashboardDto;
-
-    const resolvedDatasetId = this.datasetPoolService.resolveDatasetId(
-      rawDatasetId ?? datasetName ?? '',
-    );
+  async createDashboard(dto: CreateDashboardDto) {
+    const rawDataset = dto.datasetId ?? dto.datasetName ?? '';
+    const resolvedDatasetId = this.datasetPoolService.resolveDatasetId(rawDataset);
     if (!resolvedDatasetId) {
-      throw new BadRequestException(
-        `Unknown dataset: ${String(rawDatasetId ?? datasetName ?? 'unspecified')}`,
-      );
+      throw new BadRequestException(`Unknown dataset: ${String(rawDataset || 'unspecified')}`);
     }
 
     const datasetCfg = this.datasetPoolService.getDatasetConfig(resolvedDatasetId);
-    const created = await this.DashboardModel.create({
-      dashboardName: dashboardName.trim(),
+    const created = await this.dashboardModel.create({
+      dashboardName: dto.dashboardName.trim(),
       datasetId: resolvedDatasetId,
       description:
-        description ??
+        dto.description ??
         `Live analytics workspace connected to ${datasetCfg?.name ?? 'PostgreSQL'}.`,
       publicId: null,
-      isFavorite: isFavorite ?? false,
+      isFavorite: dto.isFavorite ?? false,
     } as any);
 
     return this.viewDashboard(created.dashboardId);
   }
 
   async updateDashboard(dashboardId: string, dto: UpdateDashboardDto) {
-    const dashboard = await this.DashboardModel.findOne({ where: { dashboardId } });
-    if (!dashboard) {
-      throw new NotFoundException('Dashboard not found');
-    }
-
+    const dashboard = await this.findDashboard({ dashboardId });
     await dashboard.update({
       dashboardName: dto.dashboardName ?? dashboard.dashboardName,
       description: dto.description ?? dashboard.description,
@@ -75,101 +59,94 @@ export class DashboardService {
       datasetId: dto.datasetId ?? dashboard.datasetId,
     });
 
-    if (dto.chartOrder && dto.chartOrder.length > 0) {
-      for (let i = 0; i < dto.chartOrder.length; i++) {
-        await this.VizualizationModel.update(
-          { position: i },
-          { where: { dashboardId, vizualizationId: dto.chartOrder[i] } },
-        );
-      }
+    if (dto.chartOrder?.length) {
+      await Promise.all(
+        dto.chartOrder.map((vizualizationId, position) =>
+          this.vizualizationModel.update(
+            { position },
+            { where: { dashboardId, vizualizationId } },
+          ),
+        ),
+      );
     }
 
     return this.viewDashboard(dashboardId);
   }
 
   async deleteDashboard(dashboardId: string) {
-    const dashboard = await this.DashboardModel.findOne({ where: { dashboardId } });
-    if (!dashboard) {
-      throw new NotFoundException('Dashboard not found');
-    }
-    await this.VizualizationModel.destroy({ where: { dashboardId } });
+    const dashboard = await this.findDashboard({ dashboardId });
+    await this.vizualizationModel.destroy({ where: { dashboardId } });
     await dashboard.destroy();
     return { deleted: true, dashboardId };
   }
 
-  async cloneDashboard(cloneDashboardDto: CloneDashboardDto) {
-    const { dashboardId } = cloneDashboardDto;
-    const dashboardToClone = await this.DashboardModel.findOne({
-      where: { dashboardId },
-    });
-
-    if (!dashboardToClone) {
-      throw new NotFoundException('Dashboard not found');
-    }
-
-    const vizualizationsToClone = await this.VizualizationModel.findAll({
-      where: { dashboardId },
-      order: [
-        ['position', 'ASC'],
-        ['created_at', 'ASC'],
-      ],
-    });
-
-    const newDashboard = await this.DashboardModel.create({
-      dashboardName: `${dashboardToClone.dashboardName} (Copy)`,
-      datasetId: dashboardToClone.datasetId,
-      description: dashboardToClone.description,
+  async cloneDashboard({ dashboardId }: CloneDashboardDto) {
+    const source = await this.findDashboard({ dashboardId }, true);
+    const copy = await this.dashboardModel.create({
+      dashboardName: `${source.dashboardName} (Copy)`,
+      datasetId: source.datasetId,
+      description: source.description,
       isFavorite: false,
-      userId: dashboardToClone.userId,
+      userId: source.userId,
       publicId: null,
     } as any);
 
-    for (let i = 0; i < vizualizationsToClone.length; i++) {
-      const viz = vizualizationsToClone[i];
-      await this.VizualizationModel.create({
-        vizualizationName: viz.vizualizationName,
-        chartType: viz.chartType,
-        query: viz.query,
-        chartOption: viz.chartOption,
-        position: viz.position ?? i,
-        dashboardId: newDashboard.dashboardId,
-      } as any);
+    const sortedViz = [...(source.vizualizations ?? [])].sort(
+      (a, b) => (a.position ?? 0) - (b.position ?? 0),
+    );
+    if (sortedViz.length) {
+      await this.vizualizationModel.bulkCreate(
+        sortedViz.map((viz, idx) => ({
+          vizualizationName: viz.vizualizationName,
+          chartType: viz.chartType,
+          query: viz.query,
+          chartOption: viz.chartOption,
+          position: viz.position ?? idx,
+          dashboardId: copy.dashboardId,
+        })) as any,
+      );
     }
 
-    return this.viewDashboard(newDashboard.dashboardId);
+    return this.viewDashboard(copy.dashboardId);
   }
 
   async shareDashboard(dashboardId: string) {
-    const dashboard = await this.DashboardModel.findOne({ where: { dashboardId } });
-    if (!dashboard) {
-      throw new NotFoundException('Dashboard not found');
-    }
-
+    const dashboard = await this.findDashboard({ dashboardId });
     const publicId = dashboard.publicId || uuidToSlug(dashboardId);
-    await dashboard.update({ publicId });
+    if (!dashboard.publicId) {
+      await dashboard.update({ publicId });
+    }
     return { dashboardId, publicId };
   }
 
   async publicDashboard(publicId: string) {
     const decodedUuid = slugToUuid(publicId);
-    const whereClause = decodedUuid ? { dashboardId: decodedUuid } : { publicId };
+    const dashboard = await this.findDashboard(
+      decodedUuid ? { dashboardId: decodedUuid } : { publicId },
+      true,
+    );
+    return this.serializeDashboard(dashboard);
+  }
 
-    const dashboard = await this.DashboardModel.findOne({
-      where: whereClause,
-      include: [Vizualization],
+  private async findDashboard(
+    where: { dashboardId?: string; publicId?: string },
+    includeViz = false,
+  ): Promise<Dashboard> {
+    const dashboard = await this.dashboardModel.findOne({
+      where,
+      include: includeViz ? [Vizualization] : undefined,
     });
-
     if (!dashboard) {
       throw new NotFoundException('Dashboard not found');
     }
-
-    return this.serializeDashboard(dashboard);
+    return dashboard;
   }
 
   private serializeDashboard(dashboard: Dashboard) {
     const datasetCfg = this.datasetPoolService.getDatasetConfig(dashboard.datasetId);
-    const rawViz = dashboard.vizualizations ?? [];
-    const sortedViz = [...rawViz].sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+    const sortedViz = [...(dashboard.vizualizations ?? [])].sort(
+      (a, b) => (a.position ?? 0) - (b.position ?? 0),
+    );
 
     return {
       dashboardId: dashboard.dashboardId,

@@ -48,37 +48,57 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     for (const dataset of this.datasets) {
-      const pool = new Pool({
-        host: process.env.DATASET_DB_HOST || '127.0.0.1',
-        port: Number(process.env.DATASET_DB_PORT) || 5432,
-        database: dataset.dbName,
-        user: process.env.READONLY_DB_USER || 'readonly_viewer',
-        password: process.env.READONLY_DB_PASSWORD || 'readonly_viewer',
-        max: 5,
-        options: '-c default_transaction_read_only=on -c statement_timeout=5000',
-      });
-
-      this.pools.set(dataset.id, pool);
+      this.pools.set(
+        dataset.id,
+        new Pool({
+          host: process.env.DATASET_DB_HOST || '127.0.0.1',
+          port: Number(process.env.DATASET_DB_PORT) || 5432,
+          database: dataset.dbName,
+          user: process.env.READONLY_DB_USER || 'readonly_viewer',
+          password: process.env.READONLY_DB_PASSWORD || 'readonly_viewer',
+          max: 5,
+          options: '-c default_transaction_read_only=on -c statement_timeout=5000',
+        }),
+      );
     }
   }
 
+  async onModuleDestroy() {
+    await Promise.all(Array.from(this.pools.values(), (pool) => pool.end()));
+  }
+
   resolveDatasetId(idOrKey: number | string): number | null {
-    if (typeof idOrKey === 'number' && this.datasets.some((d) => d.id === idOrKey)) {
-      return idOrKey;
-    }
     const raw = String(idOrKey).trim().toLowerCase();
-    const numeric = Number(raw);
-    if (!Number.isNaN(numeric) && this.datasets.some((d) => d.id === numeric)) {
-      return numeric;
-    }
-    const found = this.datasets.find(
-      (d) => d.key === raw || d.dbName === raw || d.name.toLowerCase() === raw,
+    if (!raw) return null;
+    return (
+      this.datasets.find(
+        (d) =>
+          String(d.id) === raw ||
+          d.key === raw ||
+          d.dbName === raw ||
+          d.name.toLowerCase() === raw,
+      )?.id ?? null
     );
-    return found?.id ?? null;
+  }
+
+  resolveDatasetIdOrThrow(idOrKey: number | string): number {
+    const id = this.resolveDatasetId(idOrKey);
+    if (!id) throw new NotFoundException(`Dataset "${idOrKey}" not found`);
+    return id;
   }
 
   getDatasetConfig(datasetId: number): DatasetConfig | undefined {
     return this.datasets.find((d) => d.id === datasetId);
+  }
+
+  getAvailableDatasets() {
+    return this.datasets.map(({ id, key, name }) => ({
+      id,
+      key,
+      name,
+      label: `${name} (PostgreSQL)`,
+      engine: 'PostgreSQL',
+    }));
   }
 
   async executeQuery(
@@ -86,59 +106,18 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
     sql: string,
     limit = 1000,
   ): Promise<SqlExecutionResult> {
-    const start = Date.now();
-    const pool = this.pools.get(datasetId);
-
-    if (!pool) {
-      throw new NotFoundException(`Dataset with ID ${datasetId} not found`);
-    }
-
+    const pool = this.getPool(datasetId);
     const sanitizedSql = sql.trim().replace(/;+$/, '');
-    if (!sanitizedSql) {
-      return {
-        ok: false,
-        error: 'Query cannot be empty. Enter a SELECT statement.',
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionMs: Date.now() - start,
-      };
-    }
 
+    if (!sanitizedSql) {
+      return this.errorResult('Query cannot be empty. Enter a SELECT statement.');
+    }
     if (!/^(SELECT|WITH)\b/i.test(sanitizedSql) || sanitizedSql.includes(';')) {
-      return {
-        ok: false,
-        error: 'Only single read-only SELECT or WITH queries are permitted.',
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionMs: Date.now() - start,
-      };
+      return this.errorResult('Only single read-only SELECT or WITH queries are permitted.');
     }
 
     const safeLimit = Math.min(Math.max(1, Number(limit) || 1000), 5000);
-    const boundedQuery = `SELECT * FROM (${sanitizedSql}) AS user_subquery LIMIT ${safeLimit}`;
-
-    try {
-      const result = await pool.query(boundedQuery);
-      return {
-        ok: true,
-        columns: result.fields.map((f) => f.name),
-        rows: result.rows as Record<string, unknown>[],
-        rowCount: result.rowCount ?? result.rows.length,
-        executionMs: Date.now() - start,
-      };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Query execution failed';
-      return {
-        ok: false,
-        error: message,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionMs: Date.now() - start,
-      };
-    }
+    return this.runSql(pool, `SELECT * FROM (${sanitizedSql}) AS user_subquery LIMIT ${safeLimit}`);
   }
 
   async getDatasetSchema(datasetId: number): Promise<{
@@ -147,8 +126,8 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
     metrics: string[];
   }> {
     const config = this.getDatasetConfig(datasetId);
-    const pool = this.pools.get(datasetId);
-    if (!config || !pool) {
+    const pool = this.getPool(datasetId);
+    if (!config) {
       throw new NotFoundException(`Dataset with ID ${datasetId} not found`);
     }
 
@@ -169,39 +148,32 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
 
     for (const row of result.rows) {
       const kind = this.classifyPgType(row.data_type, row.udt_name);
-      const list = tableMap.get(row.table_name) ?? [];
-      list.push({
+      const cols = tableMap.get(row.table_name) ?? [];
+      cols.push({
         name: row.column_name,
         sqlType: row.udt_name || row.data_type,
         shortType: kind,
         kind,
       });
-      tableMap.set(row.table_name, list);
+      tableMap.set(row.table_name, cols);
       if (kind === 'num' && numericCols.length < 2) {
         numericCols.push(row.column_name);
       }
     }
 
-    const tables: SchemaTableInfo[] = Array.from(tableMap.entries()).map(([name, columns]) => ({
-      name,
-      columns,
-    }));
-
-    const metrics = ['COUNT(*)'];
-    for (const numCol of numericCols) {
-      metrics.unshift(`SUM(${numCol})`);
-      metrics.push(`AVG(${numCol})`);
-    }
+    const tables = Array.from(tableMap.entries(), ([name, columns]) => ({ name, columns }));
+    const metrics = Array.from(
+      new Set([
+        ...numericCols.map((c) => `SUM(${c})`),
+        'COUNT(*)',
+        ...numericCols.map((c) => `AVG(${c})`),
+      ]),
+    );
 
     return {
-      dataset: {
-        id: config.id,
-        key: config.key,
-        name: config.name,
-        engine: 'PostgreSQL',
-      },
+      dataset: { id: config.id, key: config.key, name: config.name, engine: 'PostgreSQL' },
       tables,
-      metrics: Array.from(new Set(metrics)),
+      metrics,
     };
   }
 
@@ -210,19 +182,31 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
     tableName: string,
     limit = 12,
   ): Promise<SqlExecutionResult> {
-    const start = Date.now();
-    const pool = this.pools.get(datasetId);
-    if (!pool) {
-      throw new NotFoundException(`Dataset with ID ${datasetId} not found`);
-    }
-
+    const pool = this.getPool(datasetId);
     if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(tableName)) {
       throw new BadRequestException('Invalid table name');
     }
 
     const safeLimit = Math.min(Math.max(1, Number(limit) || 12), 100);
+    return this.runSql(pool, `SELECT * FROM "${tableName}" LIMIT $1`, [safeLimit]);
+  }
+
+  private getPool(datasetId: number): Pool {
+    const pool = this.pools.get(datasetId);
+    if (!pool) {
+      throw new NotFoundException(`Dataset with ID ${datasetId} not found`);
+    }
+    return pool;
+  }
+
+  private async runSql(
+    pool: Pool,
+    query: string,
+    params?: unknown[],
+  ): Promise<SqlExecutionResult> {
+    const start = Date.now();
     try {
-      const result = await pool.query(`SELECT * FROM "${tableName}" LIMIT $1`, [safeLimit]);
+      const result = await pool.query(query, params);
       return {
         ok: true,
         columns: result.fields.map((f) => f.name),
@@ -231,48 +215,20 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
         executionMs: Date.now() - start,
       };
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to fetch sample rows';
-      return {
-        ok: false,
-        error: message,
-        columns: [],
-        rows: [],
-        rowCount: 0,
-        executionMs: Date.now() - start,
-      };
+      const message = error instanceof Error ? error.message : 'Query execution failed';
+      return this.errorResult(message, Date.now() - start);
     }
   }
 
-  getAvailableDatasets() {
-    return this.datasets.map(({ id, key, name }) => ({
-      id,
-      key,
-      name,
-      label: `${name} (PostgreSQL)`,
-      engine: 'PostgreSQL',
-    }));
+  private errorResult(error: string, executionMs = 0): SqlExecutionResult {
+    return { ok: false, error, columns: [], rows: [], rowCount: 0, executionMs };
   }
 
-  private classifyPgType(dataType: string, udtName: string): 'time' | 'num' | 'str' | 'uuid' {
+  private classifyPgType(dataType: string, udtName: string): SchemaColumnInfo['kind'] {
     const t = `${dataType} ${udtName}`.toLowerCase();
     if (t.includes('uuid')) return 'uuid';
     if (t.includes('date') || t.includes('time')) return 'time';
-    if (
-      t.includes('int') ||
-      t.includes('numeric') ||
-      t.includes('decimal') ||
-      t.includes('double') ||
-      t.includes('real') ||
-      t.includes('float')
-    ) {
-      return 'num';
-    }
+    if (/int|numeric|decimal|double|real|float/.test(t)) return 'num';
     return 'str';
-  }
-
-  async onModuleDestroy() {
-    for (const pool of this.pools.values()) {
-      await pool.end();
-    }
   }
 }
