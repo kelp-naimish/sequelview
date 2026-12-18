@@ -39,7 +39,7 @@ export class WorkspaceService {
     return combined;
   });
 
-  readonly availableDatasets = computed(() => this.sqlEngine.activeDatasets());
+  readonly availableDatasets = this.sqlEngine.backendDatasets;
 
   constructor() {
     if (isPlatformBrowser(this.platformId)) {
@@ -60,7 +60,7 @@ export class WorkspaceService {
       this.sqlEngine.setBackendDatasets(datasets);
       this.dashboards.set(dashboards.map((d) => this.mapDashboard(d)));
     } catch (err) {
-      this.sqlEngine.markOffline();
+      this.sqlEngine.backendConnected.set(false);
       this.error.set(
         err instanceof Error
           ? `Failed to connect to backend: ${err.message}`

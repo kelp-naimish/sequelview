@@ -364,13 +364,13 @@ export class VisualizationBuilder {
   private patchChart(partial: Partial<ChartConfig>): ChartConfig {
     const next: ChartConfig = { ...this.chart(), ...partial };
     this.chart.set(next);
-    this.chartDraft.updateDraft(next);
+    this.chartDraft.draft.set(next);
     return next;
   }
 
-  private buildSql(base: ChartConfig, cols = this.currentTable()?.columns ?? []): string {
+  private rebuildSqlAndRun(base: ChartConfig): void {
     const xCol = base.xColumn ?? '';
-    return this.sqlEngine.buildSqlFromBuilder({
+    const sqlQuery = this.sqlEngine.buildSqlFromBuilder({
       chartType: base.chartType,
       tableName: base.tableName,
       xColumn: xCol,
@@ -380,12 +380,10 @@ export class VisualizationBuilder {
       zColumn: base.zColumn,
       groupBy: base.groupBy,
       sortDirection: base.sortDirection,
-      isTimeX: cols.some((c) => c.name === xCol && c.kind === 'time'),
+      isTimeX: (this.currentTable()?.columns ?? []).some(
+        (column) => column.name === xCol && column.kind === 'time',
+      ),
     });
-  }
-
-  private rebuildSqlAndRun(base: ChartConfig): void {
-    const sqlQuery = this.buildSql(base);
     const updated = this.patchChart({
       sqlQuery,
       subtitle: [base.timeRange, base.groupBy ? `Split by ${base.groupBy}` : 'Total', base.yColumn ? `COUNT(${base.yColumn})` : 'COUNT(*)']

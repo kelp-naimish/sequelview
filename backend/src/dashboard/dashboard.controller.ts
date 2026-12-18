@@ -23,20 +23,9 @@ export class DashboardController {
     return this.dashboardService.viewDashboard(dashboardId);
   }
 
-  @Post('/new')
-  createDashboard(@Body() body: CreateDashboardDto & { name?: string }) {
-    return this.dashboardService.createDashboard({
-      dashboardName: body.dashboardName || body.name || 'Untitled Dashboard',
-      datasetName: body.datasetName,
-      datasetId: body.datasetId,
-      description: body.description,
-      isFavorite: body.isFavorite,
-    });
-  }
-
   @Post()
-  createDashboardRoot(@Body() body: CreateDashboardDto & { name?: string }) {
-    return this.createDashboard(body);
+  createDashboard(@Body() dto: CreateDashboardDto) {
+    return this.dashboardService.createDashboard(dto);
   }
 
   @Patch('/:id')

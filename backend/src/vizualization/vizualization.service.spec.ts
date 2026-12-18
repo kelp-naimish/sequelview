@@ -35,7 +35,7 @@ describe('VizualizationService', () => {
 
   it('should reject non-SELECT SQL queries safely', async () => {
     poolService.onModuleInit();
-    const res = await service.runQuery({ datasetId: 1, sql: 'DELETE FROM shows' });
+    const res = await poolService.executeQuery(1, 'DELETE FROM shows');
     expect(res.ok).toBe(false);
     expect(res.error).toContain('SELECT');
   });

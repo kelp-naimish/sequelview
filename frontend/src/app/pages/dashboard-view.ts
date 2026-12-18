@@ -159,13 +159,13 @@ import { ChartConfig } from '../models/sequelview.models';
                           <button type="button" (click)="cycleChartWidth(chart)" title="Resize card width" class="px-gutter-sm py-1 rounded border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container cursor-pointer">
                             {{ chart.colSpan }}/12
                           </button>
-                          <button type="button" (click)="moveChart(chart.id, -1)" [disabled]="i === 0" title="Move earlier" aria-label="Move chart earlier" class="sv-icon-btn !w-7 !h-7">
+                          <button type="button" (click)="workspace.moveChart(dashboard()!.id, chart.id, -1)" [disabled]="i === 0" title="Move earlier" aria-label="Move chart earlier" class="sv-icon-btn !w-7 !h-7">
                             <mat-icon class="text-[16px]">chevron_left</mat-icon>
                           </button>
-                          <button type="button" (click)="moveChart(chart.id, 1)" [disabled]="i === dashboard()!.charts.length - 1" title="Move later" aria-label="Move chart later" class="sv-icon-btn !w-7 !h-7">
+                          <button type="button" (click)="workspace.moveChart(dashboard()!.id, chart.id, 1)" [disabled]="i === dashboard()!.charts.length - 1" title="Move later" aria-label="Move chart later" class="sv-icon-btn !w-7 !h-7">
                             <mat-icon class="text-[16px]">chevron_right</mat-icon>
                           </button>
-                          <button type="button" (click)="removeChart(chart.id)" title="Remove from dashboard" aria-label="Remove chart from dashboard" class="sv-icon-btn !w-7 !h-7 !text-light-error dark:!text-dark-error">
+                          <button type="button" (click)="workspace.removeChartFromDashboard(dashboard()!.id, chart.id)" title="Remove from dashboard" aria-label="Remove chart from dashboard" class="sv-icon-btn !w-7 !h-7 !text-light-error dark:!text-dark-error">
                             <mat-icon class="text-[16px]">delete</mat-icon>
                           </button>
                         } @else {
@@ -407,16 +407,6 @@ export class DashboardView {
     } catch {
       this.toastMessage.set('Failed to add chart.');
     }
-  }
-
-  moveChart(chartId: string, direction: -1 | 1): void {
-    const id = this.dashboard()?.id;
-    if (id) void this.workspace.moveChart(id, chartId, direction);
-  }
-
-  removeChart(chartId: string): void {
-    const id = this.dashboard()?.id;
-    if (id) void this.workspace.removeChartFromDashboard(id, chartId);
   }
 
   cycleChartWidth(chart: ChartConfig): void {

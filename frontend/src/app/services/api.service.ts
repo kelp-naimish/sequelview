@@ -110,7 +110,7 @@ export class ApiService {
     datasetId?: number;
     description?: string;
   }): Observable<BackendDashboardDto> {
-    return this.http.post<BackendDashboardDto>(`${this.baseUrl}/dashboard/new`, payload);
+    return this.http.post<BackendDashboardDto>(`${this.baseUrl}/dashboard`, payload);
   }
 
   updateDashboard(
@@ -160,7 +160,7 @@ export class ApiService {
     },
   ): Observable<BackendVizualizationDto> {
     return this.http.post<BackendVizualizationDto>(
-      `${this.baseUrl}/dashboard/${encodeURIComponent(dashboardId)}/vizualization/new`,
+      `${this.baseUrl}/dashboard/${encodeURIComponent(dashboardId)}/vizualization`,
       payload,
     );
   }

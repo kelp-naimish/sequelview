@@ -68,10 +68,6 @@ export class ChartDraftService {
     return fresh;
   }
 
-  updateDraft(next: ChartConfig): void {
-    this.draft.set(next);
-  }
-
   clear(): void {
     this.activeKey.set(null);
     this.draft.set(null);

@@ -10,6 +10,6 @@ import { VizualizationService } from './vizualization.service.js';
   imports: [SequelizeModule.forFeature([Vizualization])],
   controllers: [VizualizationController, DatasetController],
   providers: [VizualizationService, DatasetPoolService],
-  exports: [DatasetPoolService, VizualizationService],
+  exports: [DatasetPoolService],
 })
 export class VizualizationModule {}

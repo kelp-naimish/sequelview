@@ -77,7 +77,7 @@ const CHART_FAMILIES: { family: ChartFamily; defaultType: ChartType; label: stri
             @if (activeFamily() !== 'histogram') {
               <label class="flex flex-col gap-gutter-xs">
                 <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{{ xAxisLabel() }}</span>
-                <select [ngModel]="chart().xColumn ?? ''" (ngModelChange)="onXColumnChange($event)" class="sv-input font-mono">
+                <select [ngModel]="chart().xColumn ?? ''" (ngModelChange)="emitPatch({ xColumn: $event }, true)" class="sv-input font-mono">
                   <option value="">Select column</option>
                   @for (col of columns(); track col.name) {
                     <option [value]="col.name">{{ col.name }} ({{ col.shortType }})</option>
@@ -88,7 +88,7 @@ const CHART_FAMILIES: { family: ChartFamily; defaultType: ChartType; label: stri
 
             <label class="flex flex-col gap-gutter-xs">
               <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">{{ yAxisLabel() }}</span>
-              <select [ngModel]="chart().yColumn ?? ''" (ngModelChange)="onYColumnChange($event)" aria-label="Y axis column" class="sv-input font-mono">
+              <select [ngModel]="chart().yColumn ?? ''" (ngModelChange)="emitPatch({ yColumn: $event }, true)" aria-label="Y axis column" class="sv-input font-mono">
                 <option value="">Select column</option>
                 @for (col of columns(); track col.name) {
                   <option [value]="col.name">{{ col.name }} ({{ col.shortType }})</option>
@@ -208,14 +208,6 @@ export class ChartInspectorComponent {
     else if (family === 'area') patch.chartType = c.areaSmooth === false ? 'area' : 'areaspline';
 
     this.emitPatch(patch, true);
-  }
-
-  onXColumnChange(colName: string): void {
-    this.emitPatch({ xColumn: colName }, true);
-  }
-
-  onYColumnChange(column: string): void {
-    this.emitPatch({ yColumn: column }, true);
   }
 
   emitPatch(patch: Partial<ChartConfig>, rebuildSql: boolean, rederiveOnly = false): void {

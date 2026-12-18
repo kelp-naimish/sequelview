@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   ChartConfig,
@@ -30,33 +30,24 @@ export class SqlEngineService {
 
   readonly backendDatasets = signal<DatasetDefinition[]>([]);
   readonly backendConnected = signal<boolean>(false);
-  readonly activeDatasets = computed(() => this.backendDatasets());
 
   setBackendDatasets(summaries: BackendDatasetSummary[]): void {
     this.backendConnected.set(true);
-    const prevByKey = new Map(this.backendDatasets().map((d) => [d.id, d]));
     this.backendDatasets.set(
-      summaries.map((s) => {
-        const prev = prevByKey.get(s.key);
-        return {
-          id: s.key,
-          numericId: s.id,
-          label: s.label || `${s.name} (${s.engine})`,
-          engine: s.engine || 'PostgreSQL',
-          defaultTable: prev?.defaultTable ?? '',
-          tables: prev?.tables ?? [],
-          schemaLoaded: prev?.schemaLoaded ?? false,
-        };
-      }),
+      summaries.map((summary) => ({
+        id: summary.key,
+        numericId: summary.id,
+        label: summary.label || `${summary.name} (${summary.engine})`,
+        engine: summary.engine || 'PostgreSQL',
+        defaultTable: '',
+        tables: [],
+        schemaLoaded: false,
+      })),
     );
   }
 
-  markOffline(): void {
-    this.backendConnected.set(false);
-  }
-
   getDataset(datasetId: string): DatasetDefinition | null {
-    const active = this.activeDatasets();
+    const active = this.backendDatasets();
     return (
       active.find(
         (d) =>
