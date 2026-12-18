@@ -20,6 +20,9 @@ import { VizualizationModule } from './vizualization/vizualization.module.js';
       database: process.env.APP_DB_NAME || 'sequelview',
       autoLoadModels: true,
       synchronize: true,
+      ...(process.env.DB_SSL === 'true'
+        ? { dialectOptions: { ssl: { require: true, rejectUnauthorized: false } } }
+        : {}),
     }),
     DashboardModule,
     VizualizationModule,

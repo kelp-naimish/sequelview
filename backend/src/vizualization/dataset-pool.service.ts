@@ -58,6 +58,9 @@ export class DatasetPoolService implements OnModuleInit, OnModuleDestroy {
           password: process.env.READONLY_DB_PASSWORD || 'readonly_viewer',
           max: 5,
           options: '-c default_transaction_read_only=on -c statement_timeout=5000',
+          ...(process.env.DB_SSL === 'true'
+            ? { ssl: { rejectUnauthorized: false } }
+            : {}),
         }),
       );
     }

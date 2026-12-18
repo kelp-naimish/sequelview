@@ -18,3 +18,8 @@ dist/
 .idea/
 *.log
 npm-debug.log*
+
+# Local database dumps (too large for GitHub)
+db/init/*.sql
+!db/init/01-role.sql
+*.dump
